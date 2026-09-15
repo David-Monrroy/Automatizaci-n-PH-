@@ -48,3 +48,17 @@ incorrectos.
 
 Las solicitudes no admiten eliminación física desde la aplicación. Su acceso operativo pertenece
 exclusivamente al administrador del conjunto correspondiente.
+
+## Fase 2 — recepción pública verificada
+
+- `solicitud_contadores`: consecutivo `SOL-000001` independiente para cada conjunto.
+- `solicitud_verificaciones`: hash del código, vencimiento, intentos, confirmación, IP y referencia
+  del proveedor de correo. El código de seis dígitos nunca se almacena en texto plano.
+- El enlace `/c/{slug}/solicitud` resuelve únicamente conjuntos activos.
+- Una solicitud pública nace como `PENDIENTE_VERIFICACION` y cambia a `PENDIENTE` cuando el código
+  se confirma dentro de los 10 minutos y antes de superar cinco intentos.
+- El flujo limita a cinco solicitudes por IP y conjunto durante una hora.
+
+En local, cuando no existen credenciales de correo, la pantalla muestra el código para facilitar las
+pruebas. Fuera de localhost, `RESEND_API_KEY` y `EMAIL_FROM` son obligatorias para registrar una
+solicitud.

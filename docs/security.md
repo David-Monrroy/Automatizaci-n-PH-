@@ -29,6 +29,17 @@ Después cambia al rol restringido `app_runtime`. Las variables desaparecen al t
 - Los archivos son privados y se consultan mediante enlaces temporales.
 - Los secretos nunca se guardan en Git.
 
+## Formularios públicos
+
+El contexto `PUBLICO` solo puede resolver el conjunto activo indicado por el `slug`. Puede crear una
+solicitud en estado `PENDIENTE_VERIFICACION`, consultar su verificación y realizar una única
+transición a `PENDIENTE` después de validar el código. No puede consultar solicitudes ya pendientes,
+aprobadas o rechazadas.
+
+Los códigos se protegen con HMAC-SHA256 usando el secreto del servidor. Vencen en 10 minutos, tienen
+cinco intentos y el registro de IP aplica un límite de cinco solicitudes por hora y conjunto. Un campo
+señuelo añade protección básica contra envíos automatizados.
+
 ## Pruebas obligatorias
 
 Cada nueva tabla operativa debe demostrar `SELECT`, `INSERT`, `UPDATE` y `DELETE` permitidos y denegados para identidades representativas.

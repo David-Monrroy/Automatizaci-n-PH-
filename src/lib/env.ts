@@ -7,6 +7,8 @@ const serverSchema = z.object({
   BETTER_AUTH_URL: z.url(),
   NEXT_PUBLIC_APP_URL: z.url(),
   ALLOW_DEV_SIGNUP: z.enum(["true", "false"]).optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
 });
 
 const result = serverSchema.safeParse(process.env);

@@ -1,8 +1,10 @@
 import {
+  bigint,
   boolean,
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -316,6 +318,7 @@ export const solicitudes = pgTable(
   },
   (table) => [
     uniqueIndex("solicitudes_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("solicitudes_conjunto_id_id_unique").on(table.conjuntoId, table.id),
     index("solicitudes_conjunto_estado_fecha_idx").on(table.conjuntoId, table.estado, table.createdAt),
     index("solicitudes_conjunto_tipo_idx").on(table.conjuntoId, table.tipoInformacion),
     index("solicitudes_registro_objetivo_idx").on(table.conjuntoId, table.registroObjetivoId),
@@ -323,6 +326,38 @@ export const solicitudes = pgTable(
       "solicitudes_revision_completa_check",
       sql`${table.estado} not in ('APROBADA', 'RECHAZADA') or (${table.revisadoPor} is not null and ${table.revisadoAt} is not null)`,
     ),
+  ],
+);
+
+export const solicitudContadores = pgTable("solicitud_contadores", {
+  conjuntoId: uuid("conjunto_id").primaryKey().references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const solicitudVerificaciones = pgTable(
+  "solicitud_verificaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    solicitudId: uuid("solicitud_id").notNull(),
+    codigoHash: varchar("codigo_hash", { length: 64 }).notNull(),
+    expiraAt: timestamp("expira_at", { withTimezone: true }).notNull(),
+    intentos: integer("intentos").default(0).notNull(),
+    verificadoAt: timestamp("verificado_at", { withTimezone: true }),
+    direccionIp: varchar("direccion_ip", { length: 64 }),
+    userAgent: text("user_agent"),
+    proveedorMensajeId: varchar("proveedor_mensaje_id", { length: 160 }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("solicitud_verificaciones_solicitud_unique").on(table.solicitudId),
+    foreignKey({
+      columns: [table.conjuntoId, table.solicitudId],
+      foreignColumns: [solicitudes.conjuntoId, solicitudes.id],
+      name: "solicitud_verificaciones_solicitud_fk",
+    }).onDelete("restrict"),
+    index("solicitud_verificaciones_ip_fecha_idx").on(table.conjuntoId, table.direccionIp, table.createdAt),
   ],
 );
 
