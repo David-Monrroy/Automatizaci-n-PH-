@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { withActorContext } from "@/db/context";
-import { unidades } from "@/db/schema";
+import { propietarios, unidades } from "@/db/schema";
 import { requireActor } from "@/lib/current-actor";
 
 export default async function PanelPage() {
@@ -14,16 +14,22 @@ export default async function PanelPage() {
     redirect("/superadmin");
   }
 
-  const [summary] = await withActorContext(actor, (transaction) =>
-    transaction
-      .select({ total: count() })
-      .from(unidades)
-      .where(eq(unidades.activo, true)),
+  const [unitSummary, ownerSummary] = await withActorContext(actor, (transaction) =>
+    Promise.all([
+      transaction
+        .select({ total: count() })
+        .from(unidades)
+        .where(eq(unidades.activo, true)),
+      transaction
+        .select({ total: count() })
+        .from(propietarios)
+        .where(eq(propietarios.activo, true)),
+    ]),
   );
 
   const cards = [
-    { label: "Unidades registradas", value: summary?.total ?? 0, icon: Building },
-    { label: "Propietarios activos", value: "—", icon: Users },
+    { label: "Unidades registradas", value: unitSummary[0]?.total ?? 0, icon: Building },
+    { label: "Propietarios activos", value: ownerSummary[0]?.total ?? 0, icon: Users },
     { label: "Solicitudes pendientes", value: "—", icon: ClipboardClock },
     { label: "Evidencias pendientes", value: "—", icon: ShieldCheck },
   ];

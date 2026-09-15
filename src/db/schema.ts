@@ -1,5 +1,6 @@
 import {
   boolean,
+  foreignKey,
   index,
   jsonb,
   pgEnum,
@@ -24,6 +25,10 @@ export const systemRoleEnum = pgEnum("system_role", [
   "SUPERADMIN",
   "ADMIN_CONJUNTO",
 ]);
+
+export const documentTypeEnum = pgEnum("document_type", ["CC", "CE", "PASAPORTE", "NIT", "OTRO"]);
+
+export const vehicleTypeEnum = pgEnum("vehicle_type", ["AUTOMOVIL", "MOTO", "BICICLETA", "OTRO"]);
 
 export const users = pgTable(
   "users",
@@ -164,7 +169,106 @@ export const unidades = pgTable(
       table.torre,
       table.codigo,
     ),
+    uniqueIndex("unidades_conjunto_id_id_unique").on(table.conjuntoId, table.id),
     index("unidades_conjunto_idx").on(table.conjuntoId),
+  ],
+);
+
+export const propietarios = pgTable(
+  "propietarios",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull().references(() => conjuntos.id, { onDelete: "restrict" }),
+    tipoDocumento: documentTypeEnum("tipo_documento").notNull(),
+    numeroDocumento: varchar("numero_documento", { length: 40 }).notNull(),
+    nombre: varchar("nombre", { length: 180 }).notNull(),
+    correo: varchar("correo", { length: 320 }),
+    telefono: varchar("telefono", { length: 40 }),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("propietarios_documento_unique").on(table.conjuntoId, table.tipoDocumento, table.numeroDocumento),
+    uniqueIndex("propietarios_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    index("propietarios_conjunto_nombre_idx").on(table.conjuntoId, table.nombre),
+  ],
+);
+
+export const propietarioUnidades = pgTable(
+  "propietario_unidades",
+  {
+    propietarioId: uuid("propietario_id").notNull(),
+    unidadId: uuid("unidad_id").notNull(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    principal: boolean("principal").default(false).notNull(),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.propietarioId, table.unidadId] }),
+    foreignKey({
+      columns: [table.conjuntoId, table.propietarioId],
+      foreignColumns: [propietarios.conjuntoId, propietarios.id],
+      name: "propietario_unidades_propietario_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.conjuntoId, table.unidadId],
+      foreignColumns: [unidades.conjuntoId, unidades.id],
+      name: "propietario_unidades_unidad_fk",
+    }).onDelete("restrict"),
+    index("propietario_unidades_conjunto_idx").on(table.conjuntoId),
+    index("propietario_unidades_unidad_idx").on(table.unidadId),
+  ],
+);
+
+export const vehiculos = pgTable(
+  "vehiculos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    propietarioId: uuid("propietario_id").notNull(),
+    tipo: vehicleTypeEnum("tipo").notNull(),
+    placa: varchar("placa", { length: 20 }).notNull(),
+    marca: varchar("marca", { length: 80 }),
+    modelo: varchar("modelo", { length: 80 }),
+    color: varchar("color", { length: 60 }),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.conjuntoId, table.propietarioId],
+      foreignColumns: [propietarios.conjuntoId, propietarios.id],
+      name: "vehiculos_propietario_fk",
+    }).onDelete("restrict"),
+    uniqueIndex("vehiculos_placa_unique").on(table.conjuntoId, table.placa),
+    index("vehiculos_propietario_idx").on(table.propietarioId),
+    index("vehiculos_conjunto_idx").on(table.conjuntoId),
+  ],
+);
+
+export const mascotas = pgTable(
+  "mascotas",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    propietarioId: uuid("propietario_id").notNull(),
+    nombre: varchar("nombre", { length: 120 }).notNull(),
+    especie: varchar("especie", { length: 80 }).notNull(),
+    raza: varchar("raza", { length: 120 }),
+    color: varchar("color", { length: 80 }),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.conjuntoId, table.propietarioId],
+      foreignColumns: [propietarios.conjuntoId, propietarios.id],
+      name: "mascotas_propietario_fk",
+    }).onDelete("restrict"),
+    index("mascotas_propietario_idx").on(table.propietarioId),
+    index("mascotas_conjunto_idx").on(table.conjuntoId),
   ],
 );
 

@@ -8,22 +8,31 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { Actor } from "@/lib/authorization";
 import { LogoutButton } from "./logout-button";
 
 const navigation = [
-  { label: "Inicio", icon: Home, active: true },
+  { label: "Inicio", icon: Home, href: "/panel" },
   { label: "Solicitudes", icon: ClipboardList },
-  { label: "Propietarios", icon: Users },
+  { label: "Propietarios", icon: Users, href: "/panel/propietarios" },
   { label: "Mantenimientos", icon: Wrench },
   { label: "Evidencias", icon: FileCheck2 },
   { label: "Historial", icon: History },
   { label: "Configuración", icon: Settings },
 ];
 
-export function AppShell({ actor, children }: { actor: Actor; children: ReactNode }) {
+export function AppShell({
+  actor,
+  active = "Inicio",
+  children,
+}: {
+  actor: Actor;
+  active?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
       <aside className="hidden border-r border-[var(--line)] bg-white p-5 lg:flex lg:flex-col">
@@ -38,19 +47,38 @@ export function AppShell({ actor, children }: { actor: Actor; children: ReactNod
         </div>
 
         <nav className="mt-9 space-y-1">
-          {navigation.map(({ label, icon: Icon, active }) => (
-            <div
+          {navigation.map(({ label, icon: Icon, href }) => {
+            const className = `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
+              active === label
+                ? "bg-teal-50 font-semibold text-[var(--primary)]"
+                : "text-[var(--muted)]"
+            }`;
+            const content = (
+              <>
+                <Icon className="size-4" />
+                {label}
+              </>
+            );
+
+            return href ? (
+              <Link
+                className={`${className} hover:bg-slate-50`}
+                href={href}
+                key={label}
+              >
+                {content}
+              </Link>
+            ) : (
+              <div
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
-                active
-                  ? "bg-teal-50 font-semibold text-[var(--primary)]"
-                  : "text-[var(--muted)]"
+                active === label ? "bg-teal-50 font-semibold text-[var(--primary)]" : "text-[var(--muted)]"
               }`}
               key={label}
             >
-              <Icon className="size-4" />
-              {label}
-            </div>
-          ))}
+                {content}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="mt-auto rounded-2xl bg-slate-50 p-4">

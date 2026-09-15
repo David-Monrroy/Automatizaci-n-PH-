@@ -18,7 +18,9 @@ registradas en auditoría.
 
 Propietarios, relación con unidades, vehículos, mascotas, formulario público de solicitudes, aprobación transaccional y auditoría.
 
-**Estado:** siguiente fase.
+**Estado:** iniciada. El bloque interno de propietarios, relaciones con unidades, vehículos y mascotas
+está implementado. El siguiente bloque corresponde al formulario público, verificación por correo y
+aprobación transaccional.
 
 ## Fase 3 — Operación complementaria
 

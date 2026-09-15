@@ -20,3 +20,14 @@
 - Evidencias pertenecen a una ejecución de mantenimiento.
 
 Los UUID son llaves internas. Los códigos visibles se generan con contadores independientes por tipo de registro y conjunto.
+
+## Fase 2 — bloque interno implementado
+
+- `propietarios`: identidad, contacto, observaciones y estado dentro de un conjunto.
+- `propietario_unidades`: relación muchos a muchos entre propietarios y unidades, con indicador de unidad principal.
+- `vehiculos`: vehículos asociados al propietario y al conjunto.
+- `mascotas`: mascotas asociadas al propietario y al conjunto.
+
+Las relaciones usan llaves foráneas compuestas con `conjunto_id`. PostgreSQL impide vincular
+registros que pertenezcan a conjuntos diferentes, incluso si la aplicación enviara identificadores
+incorrectos.
