@@ -34,11 +34,6 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
   const notice = await searchParams;
   const data = await withActorContext(actor, async (transaction) => {
     const [owner] = await transaction.select().from(propietarios).where(eq(propietarios.id, id)).limit(1);
-    const tenantUnits = await transaction
-      .select()
-      .from(unidades)
-      .where(eq(unidades.activo, true))
-      .orderBy(asc(unidades.torre), asc(unidades.codigo));
     const ownerUnits = await transaction
       .select({
         unidadId: propietarioUnidades.unidadId,
@@ -61,7 +56,7 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
       .from(mascotas)
       .where(eq(mascotas.propietarioId, id))
       .orderBy(asc(mascotas.nombre));
-    return { owner, tenantUnits, ownerUnits, ownerVehicles, ownerPets };
+    return { owner, ownerUnits, ownerVehicles, ownerPets };
   });
 
   if (!data.owner) notFound();
@@ -110,18 +105,20 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
         </section>
 
         <section className="mt-6 rounded-2xl border border-[var(--line)] bg-white p-5">
-          <div className="flex items-center gap-2"><Building className="size-5 text-[var(--primary)]" /><h2 className="font-semibold">Unidades vinculadas</h2></div>
-          <form action={assignUnidadAction} className="mt-5 flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4">
+          <div className="flex items-center gap-2"><Building className="size-5 text-[var(--primary)]" /><h2 className="font-semibold">Apartamentos vinculados</h2></div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Escribe el apartamento para agregarlo. Si ya existe en el conjunto, se reutilizará.</p>
+          <form action={assignUnidadAction} className="mt-5 grid items-end gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-[1fr_1fr_auto_auto]">
             <input name="propietarioId" type="hidden" value={owner.id} />
-            <label className="min-w-56 flex-1 space-y-2 text-sm font-medium">
-              <span>Unidad</span>
-              <select className="h-10 w-full rounded-xl border border-[var(--line)] bg-white px-3" name="unidadId" required>
-                <option value="">Selecciona una unidad</option>
-                {data.tenantUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.torre ? `${unit.torre} · ` : ""}{unit.codigo}</option>)}
-              </select>
+            <label className="space-y-2 text-sm font-medium">
+              <span>Torre o bloque</span>
+              <input className="h-10 w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none focus:border-[var(--primary)]" maxLength={80} name="apartamentoTorre" placeholder="Ej. Torre 1" />
             </label>
-            <label className="flex h-10 items-center gap-2 text-sm"><input name="principal" type="checkbox" /> Unidad principal</label>
-            <SubmitButton>Vincular unidad</SubmitButton>
+            <label className="space-y-2 text-sm font-medium">
+              <span>Número o apartamento</span>
+              <input className="h-10 w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none focus:border-[var(--primary)]" maxLength={40} name="apartamentoCodigo" placeholder="Ej. 101" required />
+            </label>
+            <label className="flex h-10 items-center gap-2 text-sm"><input name="principal" type="checkbox" /> Apartamento principal</label>
+            <SubmitButton>Agregar apartamento</SubmitButton>
           </form>
           <div className="mt-4 divide-y divide-[var(--line)]">
             {data.ownerUnits.map((unit) => (

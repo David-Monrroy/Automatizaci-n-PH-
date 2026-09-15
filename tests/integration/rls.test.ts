@@ -173,6 +173,21 @@ describe("Row Level Security por conjunto", () => {
     }
   });
 
+  it("impide al superadministrador crear apartamentos", async () => {
+    const client = await pool.connect();
+    try {
+      await beginAsSuperadmin(client);
+      await expect(
+        client.query("insert into unidades (conjunto_id, codigo) values ($1, 'SUPERADMIN-ILEGAL')", [
+          ids.tenantA,
+        ]),
+      ).rejects.toMatchObject({ code: "42501" });
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
+  });
+
   it("permite al superadministrador auditar cambios asociados a un conjunto", async () => {
     const client = await pool.connect();
     try {

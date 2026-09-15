@@ -28,6 +28,11 @@ Los UUID son llaves internas. Los códigos visibles se generan con contadores in
 - `vehiculos`: vehículos asociados al propietario y al conjunto.
 - `mascotas`: mascotas asociadas al propietario y al conjunto.
 
+Los apartamentos se escriben manualmente durante el registro del propietario. El sistema busca la
+combinación de conjunto, torre y número: reutiliza la unidad cuando ya existe o la crea internamente
+cuando es nueva. El primer apartamento del formulario queda como principal. El administrador del
+conjunto puede agregar más apartamentos desde la ficha del propietario.
+
 Las relaciones usan llaves foráneas compuestas con `conjunto_id`. PostgreSQL impide vincular
 registros que pertenezcan a conjuntos diferentes, incluso si la aplicación enviara identificadores
 incorrectos.

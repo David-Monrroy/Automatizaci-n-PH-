@@ -16,7 +16,6 @@ import {
   conjuntos,
   perfiles,
   sessions,
-  unidades,
   users,
   usuarioConjuntos,
 } from "@/db/schema";
@@ -44,12 +43,6 @@ const adminSchema = z.object({
   nombre: z.string().trim().min(2, "Escribe el nombre del administrador").max(160),
   correo: emailSchema.transform((value) => value.toLowerCase()),
   conjuntoId: idSchema,
-});
-
-const unidadSchema = z.object({
-  conjuntoId: idSchema,
-  torre: z.string().trim().max(80).default(""),
-  codigo: z.string().trim().min(1, "Escribe el número o código de la unidad").max(40),
 });
 
 type AuthTransaction = Parameters<Parameters<typeof authDb.transaction>[0]>[0];
@@ -499,105 +492,4 @@ export async function resetAdminPasswordAction(formData: FormData): Promise<void
   }
 
   finish("/superadmin/administradores", "success", "Contraseña actualizada y sesiones cerradas");
-}
-
-export async function createUnidadAction(formData: FormData): Promise<void> {
-  const actor = await requireSuperadmin();
-  const metadata = await requestMetadata();
-
-  try {
-    const values = unidadSchema.parse({
-      conjuntoId: field(formData, "conjuntoId"),
-      torre: field(formData, "torre"),
-      codigo: field(formData, "codigo"),
-    });
-    await authDb.transaction(async (transaction) => {
-      const [tenant] = await transaction.select({ id: conjuntos.id }).from(conjuntos).where(eq(conjuntos.id, values.conjuntoId)).limit(1);
-      if (!tenant) throw new Error("El conjunto seleccionado no existe");
-      const [created] = await transaction.insert(unidades).values(values).returning();
-      if (!created) throw new Error("No fue posible crear la unidad");
-      await audit(transaction, actor, {
-        conjuntoId: values.conjuntoId,
-        accion: "CREAR_UNIDAD",
-        tipoRegistro: "UNIDAD",
-        registroId: created.id,
-        nuevos: { torre: created.torre, codigo: created.codigo, activo: created.activo },
-        metadata,
-      });
-    });
-  } catch (error) {
-    finish("/superadmin/unidades", "error", errorMessage(error));
-  }
-
-  revalidatePath("/superadmin");
-  finish("/superadmin/unidades", "success", "Unidad creada correctamente");
-}
-
-export async function updateUnidadAction(formData: FormData): Promise<void> {
-  const actor = await requireSuperadmin();
-  const metadata = await requestMetadata();
-
-  try {
-    const id = idSchema.parse(field(formData, "id"));
-    const values = unidadSchema.parse({
-      conjuntoId: field(formData, "conjuntoId"),
-      torre: field(formData, "torre"),
-      codigo: field(formData, "codigo"),
-    });
-    await authDb.transaction(async (transaction) => {
-      const [previous] = await transaction.select().from(unidades).where(eq(unidades.id, id)).limit(1);
-      if (!previous) throw new Error("La unidad no existe");
-      const [tenant] = await transaction.select({ id: conjuntos.id }).from(conjuntos).where(eq(conjuntos.id, values.conjuntoId)).limit(1);
-      if (!tenant) throw new Error("El conjunto seleccionado no existe");
-
-      await transaction.update(unidades).set({ ...values, updatedAt: new Date() }).where(eq(unidades.id, id));
-      await audit(transaction, actor, {
-        conjuntoId: values.conjuntoId,
-        accion: "ACTUALIZAR_UNIDAD",
-        tipoRegistro: "UNIDAD",
-        registroId: id,
-        anteriores: { conjuntoId: previous.conjuntoId, torre: previous.torre, codigo: previous.codigo },
-        nuevos: values,
-        metadata,
-      });
-    });
-  } catch (error) {
-    finish("/superadmin/unidades", "error", errorMessage(error));
-  }
-
-  revalidatePath("/superadmin");
-  finish("/superadmin/unidades", "success", "Unidad actualizada");
-}
-
-export async function toggleUnidadAction(formData: FormData): Promise<void> {
-  const actor = await requireSuperadmin();
-  const metadata = await requestMetadata();
-
-  try {
-    const id = idSchema.parse(field(formData, "id"));
-    const activo = field(formData, "activo") === "true";
-    await authDb.transaction(async (transaction) => {
-      const [previous] = await transaction.select().from(unidades).where(eq(unidades.id, id)).limit(1);
-      if (!previous) throw new Error("La unidad no existe");
-      await transaction.update(unidades).set({ activo, updatedAt: new Date() }).where(eq(unidades.id, id));
-      await audit(transaction, actor, {
-        conjuntoId: previous.conjuntoId,
-        accion: activo ? "ACTIVAR_UNIDAD" : "DESACTIVAR_UNIDAD",
-        tipoRegistro: "UNIDAD",
-        registroId: id,
-        anteriores: { activo: previous.activo },
-        nuevos: { activo },
-        metadata,
-      });
-    });
-  } catch (error) {
-    finish("/superadmin/unidades", "error", errorMessage(error));
-  }
-
-  revalidatePath("/superadmin");
-  finish(
-    "/superadmin/unidades",
-    "success",
-    field(formData, "activo") === "true" ? "Unidad activada" : "Unidad desactivada",
-  );
 }

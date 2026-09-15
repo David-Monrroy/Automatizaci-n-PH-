@@ -9,7 +9,6 @@ El superadministrador entra por `/acceso` y el sistema lo dirige a `/superadmin`
 - Crear cuentas de administradores y asignarlas a un único conjunto.
 - Editar, reasignar, activar y desactivar administradores.
 - Restablecer contraseñas administrativas y cerrar las sesiones existentes.
-- Crear, editar, activar, desactivar y filtrar unidades de cualquier conjunto.
 
 ## Reglas operativas
 
@@ -23,6 +22,6 @@ El superadministrador entra por `/acceso` y el sistema lo dirige a `/superadmin`
 ## Seguridad
 
 Las acciones del servidor vuelven a comprobar la sesión y el rol `SUPERADMIN`; no confían en datos
-de autorización enviados por el formulario. PostgreSQL permite al superadministrador operar unidades
-y consultar o crear auditoría global, mientras conserva el aislamiento de los administradores de
+de autorización enviados por el formulario. PostgreSQL permite al superadministrador consultar la
+auditoría global, mientras conserva el aislamiento de los administradores de
 conjunto.

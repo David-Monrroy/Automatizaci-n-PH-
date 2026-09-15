@@ -11,7 +11,6 @@ const navigation = [
   { href: "/superadmin", label: "Resumen", icon: Home },
   { href: "/superadmin/conjuntos", label: "Conjuntos", icon: Building2 },
   { href: "/superadmin/administradores", label: "Administradores", icon: UsersRound },
-  { href: "/superadmin/unidades", label: "Unidades", icon: Shield },
 ];
 
 export function SuperadminShell({
@@ -26,7 +25,7 @@ export function SuperadminShell({
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="min-h-screen min-w-0 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside className="border-b border-[var(--line)] bg-white p-4 lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:p-5">
         <div className="flex items-center justify-between gap-4 lg:block">
           <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
@@ -72,7 +71,7 @@ export function SuperadminShell({
         </div>
       </aside>
 
-      <main className="p-5 sm:p-8">{children}</main>
+      <main className="min-w-0 p-5 sm:p-8">{children}</main>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -31,6 +31,11 @@ const ownerSchema = z.object({
   observaciones: z.string().trim().max(2000),
 });
 
+const apartmentSchema = z.object({
+  torre: z.string().trim().max(80, "La torre no puede superar 80 caracteres"),
+  codigo: z.string().trim().min(1, "Escribe el número del apartamento").max(40),
+});
+
 const vehicleSchema = z.object({
   propietarioId: uuidSchema,
   tipo: z.enum(vehicleTypes),
@@ -54,6 +59,31 @@ function field(formData: FormData, name: string) {
 
 function optional(value: string) {
   return value || null;
+}
+
+function normalizeSpaces(value: string) {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+function apartmentsFromFormData(formData: FormData) {
+  const towers = formData.getAll("apartamentoTorre").map((value) => normalizeSpaces(String(value)));
+  const codes = formData
+    .getAll("apartamentoCodigo")
+    .map((value) => normalizeSpaces(String(value)).toUpperCase());
+
+  if (!codes.length || codes.length !== towers.length) {
+    throw new Error("Escribe al menos un apartamento");
+  }
+
+  const parsed = codes.map((codigo, index) => apartmentSchema.parse({ torre: towers[index], codigo }));
+  return parsed.filter(
+    (apartment, index, items) =>
+      items.findIndex(
+        (candidate) =>
+          candidate.torre.toLocaleLowerCase("es") === apartment.torre.toLocaleLowerCase("es") &&
+          candidate.codigo.toLocaleLowerCase("es") === apartment.codigo.toLocaleLowerCase("es"),
+      ) === index,
+  );
 }
 
 function detailPath(ownerId: string) {
@@ -81,10 +111,12 @@ function errorMessage(error: unknown) {
 
   const publicMessages = new Set([
     "No fue posible crear el propietario",
+    "No fue posible registrar el apartamento",
     "El propietario no existe",
     "El propietario o la unidad no pertenece a este conjunto",
     "La relación con la unidad no existe",
     "El propietario no pertenece a este conjunto",
+    "Escribe al menos un apartamento",
     "No fue posible crear el vehículo",
     "No fue posible crear la mascota",
     "El registro no existe",
@@ -147,6 +179,73 @@ async function audit(
   });
 }
 
+async function findOrCreateUnidad(
+  transaction: AppTransaction,
+  actor: Actor,
+  apartment: z.infer<typeof apartmentSchema>,
+  request: Awaited<ReturnType<typeof metadata>>,
+) {
+  const lockKey = [actor.conjuntoId, apartment.torre.toLocaleLowerCase("es"), apartment.codigo.toLocaleLowerCase("es")].join(":");
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+
+  const findUnit = async () => {
+    const [existing] = await transaction
+      .select()
+      .from(unidades)
+      .where(
+        and(
+          eq(unidades.conjuntoId, actor.conjuntoId!),
+          sql`lower(${unidades.torre}) = lower(${apartment.torre})`,
+          sql`lower(${unidades.codigo}) = lower(${apartment.codigo})`,
+        ),
+      )
+      .limit(1);
+    return existing;
+  };
+
+  const existing = await findUnit();
+  if (existing) {
+    if (!existing.activo) {
+      await transaction
+        .update(unidades)
+        .set({ activo: true, updatedAt: new Date() })
+        .where(eq(unidades.id, existing.id));
+      await audit(transaction, actor, {
+        accion: "REACTIVAR_UNIDAD_DESDE_PROPIETARIO",
+        tipoRegistro: "UNIDAD",
+        registroId: existing.id,
+        anteriores: { activo: false },
+        nuevos: { activo: true },
+        request,
+      });
+    }
+    return existing;
+  }
+
+  const [created] = await transaction
+    .insert(unidades)
+    .values({
+      conjuntoId: actor.conjuntoId!,
+      torre: apartment.torre,
+      codigo: apartment.codigo,
+    })
+    .onConflictDoNothing()
+    .returning();
+  const unit = created ?? (await findUnit());
+  if (!unit) throw new Error("No fue posible registrar el apartamento");
+
+  if (created) {
+    await audit(transaction, actor, {
+      accion: "CREAR_UNIDAD_DESDE_PROPIETARIO",
+      tipoRegistro: "UNIDAD",
+      registroId: created.id,
+      nuevos: { torre: created.torre, codigo: created.codigo, activo: created.activo },
+      request,
+    });
+  }
+  return unit;
+}
+
 export async function createPropietarioAction(formData: FormData): Promise<void> {
   const actor = await requireTenantAdmin();
   const request = await metadata();
@@ -161,6 +260,7 @@ export async function createPropietarioAction(formData: FormData): Promise<void>
       telefono: field(formData, "telefono"),
       observaciones: field(formData, "observaciones"),
     });
+    const apartments = apartmentsFromFormData(formData);
     ownerId = await withActorContext(actor, async (transaction) => {
       const [created] = await transaction
         .insert(propietarios)
@@ -184,6 +284,28 @@ export async function createPropietarioAction(formData: FormData): Promise<void>
         },
         request,
       });
+      for (const [index, apartment] of apartments.entries()) {
+        const unit = await findOrCreateUnidad(transaction, actor, apartment, request);
+        await transaction
+          .insert(propietarioUnidades)
+          .values({
+            propietarioId: created.id,
+            unidadId: unit.id,
+            conjuntoId: actor.conjuntoId!,
+            principal: index === 0,
+          })
+          .onConflictDoUpdate({
+            target: [propietarioUnidades.propietarioId, propietarioUnidades.unidadId],
+            set: { activo: true, principal: index === 0, updatedAt: new Date() },
+          });
+        await audit(transaction, actor, {
+          accion: "VINCULAR_UNIDAD_PROPIETARIO",
+          tipoRegistro: "PROPIETARIO_UNIDAD",
+          registroId: created.id,
+          nuevos: { unidadId: unit.id, principal: index === 0, activo: true },
+          request,
+        });
+      }
       return created.id;
     });
   } catch (error) {
@@ -292,18 +414,27 @@ export async function assignUnidadAction(formData: FormData): Promise<void> {
 
   try {
     const propietarioId = uuidSchema.parse(ownerId);
-    const unidadId = uuidSchema.parse(field(formData, "unidadId"));
+    const apartment = apartmentsFromFormData(formData)[0]!;
     const principal = field(formData, "principal") === "on";
     await withActorContext(actor, async (transaction) => {
-      const [[owner], [unit]] = await Promise.all([
-        transaction.select({ id: propietarios.id }).from(propietarios).where(eq(propietarios.id, propietarioId)).limit(1),
-        transaction.select({ id: unidades.id }).from(unidades).where(eq(unidades.id, unidadId)).limit(1),
-      ]);
-      if (!owner || !unit) throw new Error("El propietario o la unidad no pertenece a este conjunto");
+      const [owner] = await transaction
+        .select({ id: propietarios.id })
+        .from(propietarios)
+        .where(eq(propietarios.id, propietarioId))
+        .limit(1);
+      if (!owner) throw new Error("El propietario no pertenece a este conjunto");
+      const unit = await findOrCreateUnidad(transaction, actor, apartment, request);
+
+      if (principal) {
+        await transaction
+          .update(propietarioUnidades)
+          .set({ principal: false, updatedAt: new Date() })
+          .where(eq(propietarioUnidades.propietarioId, propietarioId));
+      }
 
       await transaction
         .insert(propietarioUnidades)
-        .values({ propietarioId, unidadId, conjuntoId: actor.conjuntoId!, principal })
+        .values({ propietarioId, unidadId: unit.id, conjuntoId: actor.conjuntoId!, principal })
         .onConflictDoUpdate({
           target: [propietarioUnidades.propietarioId, propietarioUnidades.unidadId],
           set: { activo: true, principal, updatedAt: new Date() },
@@ -312,7 +443,7 @@ export async function assignUnidadAction(formData: FormData): Promise<void> {
         accion: "VINCULAR_UNIDAD_PROPIETARIO",
         tipoRegistro: "PROPIETARIO_UNIDAD",
         registroId: propietarioId,
-        nuevos: { unidadId, principal, activo: true },
+        nuevos: { unidadId: unit.id, principal, activo: true },
         request,
       });
     });

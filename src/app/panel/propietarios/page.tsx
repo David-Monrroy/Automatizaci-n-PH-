@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SubmitButton } from "@/components/forms/submit-button";
 import { AppShell } from "@/components/layout/app-shell";
+import { ApartmentFields } from "@/components/owners/apartment-fields";
 import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
 import { mascotas, propietarios, propietarioUnidades, unidades, vehiculos } from "@/db/schema";
@@ -129,6 +130,7 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
               <span>Observaciones</span>
               <textarea className="min-h-24 w-full rounded-xl border border-[var(--line)] bg-white p-3 outline-none focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" maxLength={2000} name="observaciones" />
             </label>
+            <ApartmentFields />
             <div className="md:col-span-2">
               <SubmitButton>Crear propietario</SubmitButton>
             </div>
