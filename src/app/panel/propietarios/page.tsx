@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, or } from "drizzle-orm";
-import { ExternalLink, Plus, Search } from "lucide-react";
+import { ExternalLink, PencilLine, Plus, Search } from "lucide-react";
 import Link from "next/link";
 
 import { SubmitButton } from "@/components/forms/submit-button";
@@ -83,11 +83,11 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
   const maxUnits = Math.max(1, ...Array.from(unitsByOwner.values(), (items) => items.length));
   const maxVehicles = Math.max(1, ...Array.from(vehiclesByOwner.values(), (items) => items.length));
   const maxPets = Math.max(1, ...Array.from(petsByOwner.values(), (items) => items.length));
-  const totalColumns = 10 + maxUnits + maxVehicles * 5 + maxPets * 4;
+  const totalColumns = 11 + maxUnits + maxVehicles * 5 + maxPets * 4;
 
   return (
     <AppShell active="Propietarios" actor={actor}>
-      <div className="mx-auto max-w-7xl">
+      <div className="mx-auto w-full max-w-7xl min-w-0">
         <Notice message={params.message} type={params.type} />
         <div>
           <p className="text-sm font-medium text-[var(--primary)]">Directorio del conjunto</p>
@@ -173,6 +173,12 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                     <GridHeader key={`pet-color-${index}`}>Color mascota {index + 1}</GridHeader>,
                   ])}
                   <GridHeader>Observaciones</GridHeader>
+                  <th
+                    className="sticky top-0 right-0 z-20 whitespace-nowrap border-b border-l border-slate-300 bg-slate-200 px-3 py-2.5 text-center font-semibold text-slate-700 shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.45)]"
+                    scope="col"
+                  >
+                    Acciones
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -233,6 +239,14 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                         ];
                       })}
                       <GridCell title={owner.observaciones ?? undefined}>{owner.observaciones ?? ""}</GridCell>
+                      <td className="sticky right-0 border-b border-l border-slate-200 bg-white px-3 py-1.5 text-center shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)] group-hover:bg-teal-50">
+                        <Link
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--primary)] px-3 font-semibold text-[var(--primary)] transition hover:bg-teal-50"
+                          href={`/panel/propietarios/${owner.id}`}
+                        >
+                          <PencilLine className="size-3.5" /> Editar
+                        </Link>
+                      </td>
                     </tr>
                   );
                 })}

@@ -371,6 +371,60 @@ export async function toggleUnidadPropietarioAction(formData: FormData): Promise
   finish(detailPath(ownerId), "success", activo ? "Vínculo activado" : "Vínculo desactivado");
 }
 
+export async function setPrincipalUnidadAction(formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const request = await metadata();
+  const ownerId = field(formData, "propietarioId");
+  const principal = field(formData, "principal") === "true";
+
+  try {
+    const propietarioId = uuidSchema.parse(ownerId);
+    const unidadId = uuidSchema.parse(field(formData, "unidadId"));
+    await withActorContext(actor, async (transaction) => {
+      const [relation] = await transaction
+        .select({ activo: propietarioUnidades.activo, principal: propietarioUnidades.principal })
+        .from(propietarioUnidades)
+        .where(
+          and(
+            eq(propietarioUnidades.propietarioId, propietarioId),
+            eq(propietarioUnidades.unidadId, unidadId),
+          ),
+        )
+        .limit(1);
+      if (!relation?.activo) throw new Error("La relación con la unidad no existe");
+
+      if (principal) {
+        await transaction
+          .update(propietarioUnidades)
+          .set({ principal: false, updatedAt: new Date() })
+          .where(eq(propietarioUnidades.propietarioId, propietarioId));
+      }
+      await transaction
+        .update(propietarioUnidades)
+        .set({ principal, updatedAt: new Date() })
+        .where(
+          and(
+            eq(propietarioUnidades.propietarioId, propietarioId),
+            eq(propietarioUnidades.unidadId, unidadId),
+          ),
+        );
+      await audit(transaction, actor, {
+        accion: principal ? "MARCAR_UNIDAD_PRINCIPAL" : "QUITAR_UNIDAD_PRINCIPAL",
+        tipoRegistro: "PROPIETARIO_UNIDAD",
+        registroId: propietarioId,
+        anteriores: { unidadId, principal: relation.principal },
+        nuevos: { unidadId, principal },
+        request,
+      });
+    });
+  } catch (error) {
+    finish(detailPath(ownerId), "error", errorMessage(error));
+  }
+
+  revalidatePath(detailPath(ownerId));
+  finish(detailPath(ownerId), "success", principal ? "Unidad principal actualizada" : "Unidad principal removida");
+}
+
 export async function createVehiculoAction(formData: FormData): Promise<void> {
   const actor = await requireTenantAdmin();
   const request = await metadata();
@@ -413,6 +467,64 @@ export async function createVehiculoAction(formData: FormData): Promise<void> {
 
   revalidatePath(detailPath(ownerId));
   finish(detailPath(ownerId), "success", "Vehículo registrado");
+}
+
+export async function updateVehiculoAction(formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const request = await metadata();
+  const ownerId = field(formData, "propietarioId");
+
+  try {
+    const recordId = uuidSchema.parse(field(formData, "id"));
+    const values = vehicleSchema.parse({
+      propietarioId: ownerId,
+      tipo: field(formData, "tipo"),
+      placa: field(formData, "placa").toUpperCase(),
+      marca: field(formData, "marca"),
+      modelo: field(formData, "modelo"),
+      color: field(formData, "color"),
+    });
+    await withActorContext(actor, async (transaction) => {
+      const [previous] = await transaction
+        .select()
+        .from(vehiculos)
+        .where(eq(vehiculos.id, recordId))
+        .limit(1);
+      if (!previous || previous.propietarioId !== values.propietarioId) {
+        throw new Error("El registro no existe");
+      }
+      await transaction
+        .update(vehiculos)
+        .set({
+          tipo: values.tipo,
+          placa: values.placa,
+          marca: optional(values.marca),
+          modelo: optional(values.modelo),
+          color: optional(values.color),
+          updatedAt: new Date(),
+        })
+        .where(eq(vehiculos.id, recordId));
+      await audit(transaction, actor, {
+        accion: "ACTUALIZAR_VEHICULO",
+        tipoRegistro: "VEHICULO",
+        registroId: recordId,
+        anteriores: {
+          tipo: previous.tipo,
+          placa: previous.placa,
+          marca: previous.marca,
+          modelo: previous.modelo,
+          color: previous.color,
+        },
+        nuevos: values,
+        request,
+      });
+    });
+  } catch (error) {
+    finish(detailPath(ownerId), "error", errorMessage(error));
+  }
+
+  revalidatePath(detailPath(ownerId));
+  finish(detailPath(ownerId), "success", "Vehículo actualizado");
 }
 
 export async function toggleVehiculoAction(formData: FormData): Promise<void> {
@@ -459,6 +571,61 @@ export async function createMascotaAction(formData: FormData): Promise<void> {
 
   revalidatePath(detailPath(ownerId));
   finish(detailPath(ownerId), "success", "Mascota registrada");
+}
+
+export async function updateMascotaAction(formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const request = await metadata();
+  const ownerId = field(formData, "propietarioId");
+
+  try {
+    const recordId = uuidSchema.parse(field(formData, "id"));
+    const values = petSchema.parse({
+      propietarioId: ownerId,
+      nombre: field(formData, "nombre"),
+      especie: field(formData, "especie"),
+      raza: field(formData, "raza"),
+      color: field(formData, "color"),
+    });
+    await withActorContext(actor, async (transaction) => {
+      const [previous] = await transaction
+        .select()
+        .from(mascotas)
+        .where(eq(mascotas.id, recordId))
+        .limit(1);
+      if (!previous || previous.propietarioId !== values.propietarioId) {
+        throw new Error("El registro no existe");
+      }
+      await transaction
+        .update(mascotas)
+        .set({
+          nombre: values.nombre,
+          especie: values.especie,
+          raza: optional(values.raza),
+          color: optional(values.color),
+          updatedAt: new Date(),
+        })
+        .where(eq(mascotas.id, recordId));
+      await audit(transaction, actor, {
+        accion: "ACTUALIZAR_MASCOTA",
+        tipoRegistro: "MASCOTA",
+        registroId: recordId,
+        anteriores: {
+          nombre: previous.nombre,
+          especie: previous.especie,
+          raza: previous.raza,
+          color: previous.color,
+        },
+        nuevos: values,
+        request,
+      });
+    });
+  } catch (error) {
+    finish(detailPath(ownerId), "error", errorMessage(error));
+  }
+
+  revalidatePath(detailPath(ownerId));
+  finish(detailPath(ownerId), "success", "Mascota actualizada");
 }
 
 export async function toggleMascotaAction(formData: FormData): Promise<void> {

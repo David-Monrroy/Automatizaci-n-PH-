@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { ArrowLeft, Building, CarFront, Cat, Plus } from "lucide-react";
+import { ArrowLeft, Building, CarFront, Cat, PencilLine, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -13,11 +13,14 @@ import {
   assignUnidadAction,
   createMascotaAction,
   createVehiculoAction,
+  setPrincipalUnidadAction,
   toggleMascotaAction,
   togglePropietarioAction,
   toggleUnidadPropietarioAction,
   toggleVehiculoAction,
+  updateMascotaAction,
   updatePropietarioAction,
+  updateVehiculoAction,
 } from "../actions";
 
 type PageProps = {
@@ -30,36 +33,34 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
   const { id } = await params;
   const notice = await searchParams;
   const data = await withActorContext(actor, async (transaction) => {
-    const [[owner], tenantUnits, ownerUnits, ownerVehicles, ownerPets] = await Promise.all([
-      transaction.select().from(propietarios).where(eq(propietarios.id, id)).limit(1),
-      transaction
-        .select()
-        .from(unidades)
-        .where(eq(unidades.activo, true))
-        .orderBy(asc(unidades.torre), asc(unidades.codigo)),
-      transaction
-        .select({
-          unidadId: propietarioUnidades.unidadId,
-          torre: unidades.torre,
-          codigo: unidades.codigo,
-          principal: propietarioUnidades.principal,
-          activo: propietarioUnidades.activo,
-        })
-        .from(propietarioUnidades)
-        .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
-        .where(eq(propietarioUnidades.propietarioId, id))
-        .orderBy(asc(unidades.torre), asc(unidades.codigo)),
-      transaction
-        .select()
-        .from(vehiculos)
-        .where(eq(vehiculos.propietarioId, id))
-        .orderBy(asc(vehiculos.placa)),
-      transaction
-        .select()
-        .from(mascotas)
-        .where(eq(mascotas.propietarioId, id))
-        .orderBy(asc(mascotas.nombre)),
-    ]);
+    const [owner] = await transaction.select().from(propietarios).where(eq(propietarios.id, id)).limit(1);
+    const tenantUnits = await transaction
+      .select()
+      .from(unidades)
+      .where(eq(unidades.activo, true))
+      .orderBy(asc(unidades.torre), asc(unidades.codigo));
+    const ownerUnits = await transaction
+      .select({
+        unidadId: propietarioUnidades.unidadId,
+        torre: unidades.torre,
+        codigo: unidades.codigo,
+        principal: propietarioUnidades.principal,
+        activo: propietarioUnidades.activo,
+      })
+      .from(propietarioUnidades)
+      .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
+      .where(eq(propietarioUnidades.propietarioId, id))
+      .orderBy(asc(unidades.torre), asc(unidades.codigo));
+    const ownerVehicles = await transaction
+      .select()
+      .from(vehiculos)
+      .where(eq(vehiculos.propietarioId, id))
+      .orderBy(asc(vehiculos.placa));
+    const ownerPets = await transaction
+      .select()
+      .from(mascotas)
+      .where(eq(mascotas.propietarioId, id))
+      .orderBy(asc(mascotas.nombre));
     return { owner, tenantUnits, ownerUnits, ownerVehicles, ownerPets };
   });
 
@@ -68,7 +69,7 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
 
   return (
     <AppShell active="Propietarios" actor={actor}>
-      <div className="mx-auto max-w-7xl">
+      <div className="mx-auto w-full max-w-7xl min-w-0">
         <Notice message={notice.message} type={notice.type} />
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--primary)]" href="/panel/propietarios">
           <ArrowLeft className="size-4" /> Volver a propietarios
@@ -126,10 +127,24 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
             {data.ownerUnits.map((unit) => (
               <div className="flex flex-wrap items-center justify-between gap-3 py-3" key={unit.unidadId}>
                 <div><p className="text-sm font-semibold">{unit.torre ? `${unit.torre} · ` : ""}{unit.codigo}</p><p className="mt-1 text-xs text-[var(--muted)]">{unit.principal ? "Unidad principal" : "Unidad adicional"} · {unit.activo ? "Vínculo activo" : "Vínculo inactivo"}</p></div>
-                <form action={toggleUnidadPropietarioAction}>
-                  <input name="propietarioId" type="hidden" value={owner.id} /><input name="unidadId" type="hidden" value={unit.unidadId} /><input name="activo" type="hidden" value={String(!unit.activo)} />
-                  <button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-50" type="submit">{unit.activo ? "Desvincular" : "Reactivar"}</button>
-                </form>
+                <div className="flex flex-wrap gap-2">
+                  {unit.activo ? (
+                    <form action={setPrincipalUnidadAction}>
+                      <input name="propietarioId" type="hidden" value={owner.id} />
+                      <input name="unidadId" type="hidden" value={unit.unidadId} />
+                      <input name="principal" type="hidden" value={String(!unit.principal)} />
+                      <button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-50" type="submit">
+                        {unit.principal ? "Quitar como principal" : "Marcar como principal"}
+                      </button>
+                    </form>
+                  ) : null}
+                  <form action={toggleUnidadPropietarioAction}>
+                    <input name="propietarioId" type="hidden" value={owner.id} />
+                    <input name="unidadId" type="hidden" value={unit.unidadId} />
+                    <input name="activo" type="hidden" value={String(!unit.activo)} />
+                    <button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-50" type="submit">{unit.activo ? "Desvincular" : "Reactivar"}</button>
+                  </form>
+                </div>
               </div>
             ))}
             {!data.ownerUnits.length ? <p className="py-5 text-sm text-[var(--muted)]">No tiene unidades vinculadas.</p> : null}
@@ -151,10 +166,35 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
             </details>
             <div className="mt-4 divide-y divide-[var(--line)]">
               {data.ownerVehicles.map((vehicle) => (
-                <div className="flex items-center justify-between gap-3 py-3" key={vehicle.id}>
-                  <div><p className="text-sm font-semibold">{vehicle.placa}</p><p className="mt-1 text-xs text-[var(--muted)]">{vehicle.tipo} · {[vehicle.marca, vehicle.modelo, vehicle.color].filter(Boolean).join(" · ") || "Sin detalles"}</p></div>
-                  <form action={toggleVehiculoAction}><input name="propietarioId" type="hidden" value={owner.id} /><input name="id" type="hidden" value={vehicle.id} /><input name="activo" type="hidden" value={String(!vehicle.activo)} /><button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold" type="submit">{vehicle.activo ? "Desactivar" : "Activar"}</button></form>
-                </div>
+                <details className="py-3" key={vehicle.id}>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">{vehicle.placa}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{vehicle.tipo} · {[vehicle.marca, vehicle.modelo, vehicle.color].filter(Boolean).join(" · ") || "Sin detalles"}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--primary)]">
+                      <PencilLine className="size-3.5" /> Editar
+                    </span>
+                  </summary>
+                  <form action={updateVehiculoAction} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                    <input name="propietarioId" type="hidden" value={owner.id} />
+                    <input name="id" type="hidden" value={vehicle.id} />
+                    <label className="space-y-2 text-sm"><span>Tipo</span><select className="h-10 w-full rounded-xl border border-[var(--line)] bg-white px-3" defaultValue={vehicle.tipo} name="tipo"><option value="AUTOMOVIL">Automóvil</option><option value="MOTO">Moto</option><option value="BICICLETA">Bicicleta</option><option value="OTRO">Otro</option></select></label>
+                    <SmallField defaultValue={vehicle.placa} label="Placa o identificación" name="placa" required />
+                    <SmallField defaultValue={vehicle.marca ?? ""} label="Marca" name="marca" />
+                    <SmallField defaultValue={vehicle.modelo ?? ""} label="Modelo" name="modelo" />
+                    <SmallField defaultValue={vehicle.color ?? ""} label="Color" name="color" />
+                    <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                      <SubmitButton>Guardar vehículo</SubmitButton>
+                    </div>
+                  </form>
+                  <form action={toggleVehiculoAction} className="mt-3">
+                    <input name="propietarioId" type="hidden" value={owner.id} />
+                    <input name="id" type="hidden" value={vehicle.id} />
+                    <input name="activo" type="hidden" value={String(!vehicle.activo)} />
+                    <button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold" type="submit">{vehicle.activo ? "Desactivar vehículo" : "Activar vehículo"}</button>
+                  </form>
+                </details>
               ))}
               {!data.ownerVehicles.length ? <p className="py-5 text-sm text-[var(--muted)]">No tiene vehículos registrados.</p> : null}
             </div>
@@ -172,10 +212,34 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
             </details>
             <div className="mt-4 divide-y divide-[var(--line)]">
               {data.ownerPets.map((pet) => (
-                <div className="flex items-center justify-between gap-3 py-3" key={pet.id}>
-                  <div><p className="text-sm font-semibold">{pet.nombre}</p><p className="mt-1 text-xs text-[var(--muted)]">{pet.especie} · {[pet.raza, pet.color].filter(Boolean).join(" · ") || "Sin detalles"}</p></div>
-                  <form action={toggleMascotaAction}><input name="propietarioId" type="hidden" value={owner.id} /><input name="id" type="hidden" value={pet.id} /><input name="activo" type="hidden" value={String(!pet.activo)} /><button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold" type="submit">{pet.activo ? "Desactivar" : "Activar"}</button></form>
-                </div>
+                <details className="py-3" key={pet.id}>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">{pet.nombre}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{pet.especie} · {[pet.raza, pet.color].filter(Boolean).join(" · ") || "Sin detalles"}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--primary)]">
+                      <PencilLine className="size-3.5" /> Editar
+                    </span>
+                  </summary>
+                  <form action={updateMascotaAction} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                    <input name="propietarioId" type="hidden" value={owner.id} />
+                    <input name="id" type="hidden" value={pet.id} />
+                    <SmallField defaultValue={pet.nombre} label="Nombre" name="nombre" required />
+                    <SmallField defaultValue={pet.especie} label="Especie" name="especie" required />
+                    <SmallField defaultValue={pet.raza ?? ""} label="Raza" name="raza" />
+                    <SmallField defaultValue={pet.color ?? ""} label="Color" name="color" />
+                    <div className="sm:col-span-2">
+                      <SubmitButton>Guardar mascota</SubmitButton>
+                    </div>
+                  </form>
+                  <form action={toggleMascotaAction} className="mt-3">
+                    <input name="propietarioId" type="hidden" value={owner.id} />
+                    <input name="id" type="hidden" value={pet.id} />
+                    <input name="activo" type="hidden" value={String(!pet.activo)} />
+                    <button className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold" type="submit">{pet.activo ? "Desactivar mascota" : "Activar mascota"}</button>
+                  </form>
+                </details>
               ))}
               {!data.ownerPets.length ? <p className="py-5 text-sm text-[var(--muted)]">No tiene mascotas registradas.</p> : null}
             </div>
