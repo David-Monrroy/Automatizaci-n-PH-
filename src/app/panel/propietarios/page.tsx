@@ -1,12 +1,12 @@
-import { asc, count, eq, ilike, or } from "drizzle-orm";
-import { CircleUserRound, Plus, Search } from "lucide-react";
+import { and, asc, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { ExternalLink, Plus, Search } from "lucide-react";
 import Link from "next/link";
 
 import { SubmitButton } from "@/components/forms/submit-button";
 import { AppShell } from "@/components/layout/app-shell";
 import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
-import { propietarios, propietarioUnidades } from "@/db/schema";
+import { mascotas, propietarios, propietarioUnidades, unidades, vehiculos } from "@/db/schema";
 import { requireTenantAdmin } from "@/lib/tenant";
 import { createPropietarioAction } from "./actions";
 
@@ -18,29 +18,74 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
   const actor = await requireTenantAdmin();
   const params = await searchParams;
   const buscar = params.buscar?.trim() ?? "";
-  const [lista, relationCounts] = await withActorContext(actor, async (transaction) =>
-    Promise.all([
+  const data = await withActorContext(actor, async (transaction) => {
+    const lista = await transaction
+      .select()
+      .from(propietarios)
+      .where(
+        buscar
+          ? or(
+              ilike(propietarios.nombre, `%${buscar}%`),
+              ilike(propietarios.numeroDocumento, `%${buscar}%`),
+              ilike(propietarios.correo, `%${buscar}%`),
+            )
+          : undefined,
+      )
+      .orderBy(asc(propietarios.nombre));
+
+    if (!lista.length) return { lista, ownerUnits: [], ownerVehicles: [], ownerPets: [] };
+    const ownerIds = lista.map((owner) => owner.id);
+    const [ownerUnits, ownerVehicles, ownerPets] = await Promise.all([
       transaction
-        .select()
-        .from(propietarios)
-        .where(
-          buscar
-            ? or(
-                ilike(propietarios.nombre, `%${buscar}%`),
-                ilike(propietarios.numeroDocumento, `%${buscar}%`),
-                ilike(propietarios.correo, `%${buscar}%`),
-              )
-            : undefined,
-        )
-        .orderBy(asc(propietarios.nombre)),
-      transaction
-        .select({ propietarioId: propietarioUnidades.propietarioId, total: count() })
+        .select({
+          propietarioId: propietarioUnidades.propietarioId,
+          torre: unidades.torre,
+          codigo: unidades.codigo,
+          principal: propietarioUnidades.principal,
+        })
         .from(propietarioUnidades)
-        .where(eq(propietarioUnidades.activo, true))
-        .groupBy(propietarioUnidades.propietarioId),
-    ]),
-  );
-  const unitsByOwner = new Map(relationCounts.map((item) => [item.propietarioId, item.total]));
+        .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
+        .where(
+          and(
+            inArray(propietarioUnidades.propietarioId, ownerIds),
+            eq(propietarioUnidades.activo, true),
+          ),
+        )
+        .orderBy(desc(propietarioUnidades.principal), asc(unidades.torre), asc(unidades.codigo)),
+      transaction
+        .select({
+          propietarioId: vehiculos.propietarioId,
+          placa: vehiculos.placa,
+          tipo: vehiculos.tipo,
+          marca: vehiculos.marca,
+          modelo: vehiculos.modelo,
+          color: vehiculos.color,
+        })
+        .from(vehiculos)
+        .where(and(inArray(vehiculos.propietarioId, ownerIds), eq(vehiculos.activo, true)))
+        .orderBy(asc(vehiculos.placa)),
+      transaction
+        .select({
+          propietarioId: mascotas.propietarioId,
+          nombre: mascotas.nombre,
+          especie: mascotas.especie,
+          raza: mascotas.raza,
+          color: mascotas.color,
+        })
+        .from(mascotas)
+        .where(and(inArray(mascotas.propietarioId, ownerIds), eq(mascotas.activo, true)))
+        .orderBy(asc(mascotas.nombre)),
+    ]);
+    return { lista, ownerUnits, ownerVehicles, ownerPets };
+  });
+
+  const unitsByOwner = groupByOwner(data.ownerUnits);
+  const vehiclesByOwner = groupByOwner(data.ownerVehicles);
+  const petsByOwner = groupByOwner(data.ownerPets);
+  const maxUnits = Math.max(1, ...Array.from(unitsByOwner.values(), (items) => items.length));
+  const maxVehicles = Math.max(1, ...Array.from(vehiclesByOwner.values(), (items) => items.length));
+  const maxPets = Math.max(1, ...Array.from(petsByOwner.values(), (items) => items.length));
+  const totalColumns = 10 + maxUnits + maxVehicles * 5 + maxPets * 4;
 
   return (
     <AppShell active="Propietarios" actor={actor}>
@@ -92,38 +137,166 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
           </form>
         </details>
 
-        <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-          {lista.length ? (
-            <div className="divide-y divide-[var(--line)]">
-              {lista.map((owner) => (
-                <Link
-                  className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-slate-50"
-                  href={`/panel/propietarios/${owner.id}`}
-                  key={owner.id}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-teal-50 text-[var(--primary)]">
-                      <CircleUserRound className="size-5" />
-                    </span>
-                    <div>
-                      <p className="font-semibold">{owner.nombre}</p>
-                      <p className="mt-1 text-xs text-[var(--muted)]">
-                        {owner.tipoDocumento} {owner.numeroDocumento} · {unitsByOwner.get(owner.id) ?? 0} unidades
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${owner.activo ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                    {owner.activo ? "Activo" : "Inactivo"}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="p-8 text-center text-sm text-[var(--muted)]">No hay propietarios para mostrar.</p>
-          )}
+        <section className="mt-6 rounded-2xl border border-[var(--line)] bg-white">
+          <div className="border-b border-[var(--line)] px-4 py-3">
+            <p className="text-sm font-semibold">Base general de propietarios</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {data.lista.length} registros · Desplázate horizontalmente para consultar todas las columnas.
+            </p>
+          </div>
+          <div className="max-h-[65vh] overflow-auto">
+            <table className="min-w-max border-separate border-spacing-0 text-xs">
+              <caption className="sr-only">Información completa de propietarios</caption>
+              <thead>
+                <tr>
+                  <GridHeader>ID propietario</GridHeader>
+                  <GridHeader>Fecha registro</GridHeader>
+                  <GridHeader>Estado</GridHeader>
+                  {range(maxUnits).map((index) => (
+                    <GridHeader key={`unit-${index}`}>Apartamento {index + 1}</GridHeader>
+                  ))}
+                  <GridHeader>Nombre completo</GridHeader>
+                  <GridHeader>Documento</GridHeader>
+                  <GridHeader>Teléfono</GridHeader>
+                  <GridHeader>Correo</GridHeader>
+                  <GridHeader>Tiene vehículo</GridHeader>
+                  {range(maxVehicles).flatMap((index) => [
+                    <GridHeader key={`vehicle-plate-${index}`}>Placa vehículo {index + 1}</GridHeader>,
+                    <GridHeader key={`vehicle-type-${index}`}>Tipo vehículo {index + 1}</GridHeader>,
+                    <GridHeader key={`vehicle-brand-${index}`}>Marca vehículo {index + 1}</GridHeader>,
+                    <GridHeader key={`vehicle-model-${index}`}>Modelo vehículo {index + 1}</GridHeader>,
+                    <GridHeader key={`vehicle-color-${index}`}>Color vehículo {index + 1}</GridHeader>,
+                  ])}
+                  <GridHeader>Tiene mascota</GridHeader>
+                  {range(maxPets).flatMap((index) => [
+                    <GridHeader key={`pet-name-${index}`}>Nombre mascota {index + 1}</GridHeader>,
+                    <GridHeader key={`pet-type-${index}`}>Tipo mascota {index + 1}</GridHeader>,
+                    <GridHeader key={`pet-breed-${index}`}>Raza mascota {index + 1}</GridHeader>,
+                    <GridHeader key={`pet-color-${index}`}>Color mascota {index + 1}</GridHeader>,
+                  ])}
+                  <GridHeader>Observaciones</GridHeader>
+                </tr>
+              </thead>
+              <tbody>
+                {data.lista.map((owner) => {
+                  const ownerUnits = unitsByOwner.get(owner.id) ?? [];
+                  const ownerVehicles = vehiclesByOwner.get(owner.id) ?? [];
+                  const ownerPets = petsByOwner.get(owner.id) ?? [];
+
+                  return (
+                    <tr className="group hover:bg-teal-50/40" key={owner.id}>
+                      <GridCell>
+                        <Link
+                          className="inline-flex items-center gap-1 font-mono font-semibold text-[var(--primary)] hover:underline"
+                          href={`/panel/propietarios/${owner.id}`}
+                          title={owner.id}
+                        >
+                          {owner.id.slice(0, 8).toUpperCase()}
+                          <ExternalLink className="size-3" />
+                        </Link>
+                      </GridCell>
+                      <GridCell>{formatDate(owner.createdAt)}</GridCell>
+                      <GridCell>
+                        <span className={owner.activo ? "font-semibold text-emerald-700" : "font-semibold text-slate-500"}>
+                          {owner.activo ? "Activo" : "Inactivo"}
+                        </span>
+                      </GridCell>
+                      {range(maxUnits).map((index) => {
+                        const unit = ownerUnits[index];
+                        return <GridCell key={`unit-${owner.id}-${index}`}>{unit ? formatUnit(unit) : ""}</GridCell>;
+                      })}
+                      <GridCell>
+                        <Link className="font-semibold text-[var(--foreground)] hover:text-[var(--primary)] hover:underline" href={`/panel/propietarios/${owner.id}`}>
+                          {owner.nombre}
+                        </Link>
+                      </GridCell>
+                      <GridCell>{owner.tipoDocumento} {owner.numeroDocumento}</GridCell>
+                      <GridCell>{owner.telefono ?? ""}</GridCell>
+                      <GridCell>{owner.correo ?? ""}</GridCell>
+                      <GridCell>{ownerVehicles.length ? "Sí" : "No"}</GridCell>
+                      {range(maxVehicles).flatMap((index) => {
+                        const vehicle = ownerVehicles[index];
+                        return [
+                          <GridCell key={`vehicle-plate-${owner.id}-${index}`}>{vehicle?.placa ?? ""}</GridCell>,
+                          <GridCell key={`vehicle-type-${owner.id}-${index}`}>{vehicle ? vehicleTypeLabel(vehicle.tipo) : ""}</GridCell>,
+                          <GridCell key={`vehicle-brand-${owner.id}-${index}`}>{vehicle?.marca ?? ""}</GridCell>,
+                          <GridCell key={`vehicle-model-${owner.id}-${index}`}>{vehicle?.modelo ?? ""}</GridCell>,
+                          <GridCell key={`vehicle-color-${owner.id}-${index}`}>{vehicle?.color ?? ""}</GridCell>,
+                        ];
+                      })}
+                      <GridCell>{ownerPets.length ? "Sí" : "No"}</GridCell>
+                      {range(maxPets).flatMap((index) => {
+                        const pet = ownerPets[index];
+                        return [
+                          <GridCell key={`pet-name-${owner.id}-${index}`}>{pet?.nombre ?? ""}</GridCell>,
+                          <GridCell key={`pet-type-${owner.id}-${index}`}>{pet?.especie ?? ""}</GridCell>,
+                          <GridCell key={`pet-breed-${owner.id}-${index}`}>{pet?.raza ?? ""}</GridCell>,
+                          <GridCell key={`pet-color-${owner.id}-${index}`}>{pet?.color ?? ""}</GridCell>,
+                        ];
+                      })}
+                      <GridCell title={owner.observaciones ?? undefined}>{owner.observaciones ?? ""}</GridCell>
+                    </tr>
+                  );
+                })}
+                {!data.lista.length ? (
+                  <tr>
+                    <td className="px-5 py-10 text-center text-sm text-[var(--muted)]" colSpan={totalColumns}>
+                      No hay propietarios para mostrar.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
     </AppShell>
+  );
+}
+
+function groupByOwner<T extends { propietarioId: string }>(items: T[]) {
+  const grouped = new Map<string, T[]>();
+  for (const item of items) {
+    const current = grouped.get(item.propietarioId) ?? [];
+    current.push(item);
+    grouped.set(item.propietarioId, current);
+  }
+  return grouped;
+}
+
+function range(length: number) {
+  return Array.from({ length }, (_, index) => index);
+}
+
+function formatUnit(unit: { torre: string; codigo: string }) {
+  return unit.torre ? `${unit.torre} · ${unit.codigo}` : unit.codigo;
+}
+
+function formatDate(date: Date) {
+  return new Intl.DateTimeFormat("es-CO", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+}
+
+function vehicleTypeLabel(type: "AUTOMOVIL" | "MOTO" | "BICICLETA" | "OTRO") {
+  return type === "AUTOMOVIL" ? "Automóvil" : type === "MOTO" ? "Moto" : type === "BICICLETA" ? "Bicicleta" : "Otro";
+}
+
+function GridHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <th className="sticky top-0 z-10 whitespace-nowrap border-r border-b border-slate-300 bg-slate-100 px-3 py-2.5 text-left font-semibold text-slate-700" scope="col">
+      {children}
+    </th>
+  );
+}
+
+function GridCell({ children, title }: { children?: React.ReactNode; title?: string }) {
+  return (
+    <td className="h-9 max-w-72 whitespace-nowrap border-r border-b border-slate-200 bg-white px-3 py-2 group-hover:bg-transparent" title={title}>
+      <span className="block max-w-64 overflow-hidden text-ellipsis">{children}</span>
+    </td>
   );
 }
 
