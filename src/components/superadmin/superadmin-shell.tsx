@@ -1,0 +1,78 @@
+"use client";
+
+import { Building2, Home, Shield, UsersRound } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { LogoutButton } from "@/components/layout/logout-button";
+
+const navigation = [
+  { href: "/superadmin", label: "Resumen", icon: Home },
+  { href: "/superadmin/conjuntos", label: "Conjuntos", icon: Building2 },
+  { href: "/superadmin/administradores", label: "Administradores", icon: UsersRound },
+  { href: "/superadmin/unidades", label: "Unidades", icon: Shield },
+];
+
+export function SuperadminShell({
+  nombre,
+  correo,
+  children,
+}: {
+  nombre: string;
+  correo: string;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+
+  return (
+    <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
+      <aside className="border-b border-[var(--line)] bg-white p-4 lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:p-5">
+        <div className="flex items-center justify-between gap-4 lg:block">
+          <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
+            <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
+              <Shield className="size-5" />
+            </span>
+            <div>
+              <p className="font-semibold">Gestión PH</p>
+              <p className="text-xs text-[var(--muted)]">Superadministración</p>
+            </div>
+          </div>
+          <div className="lg:hidden">
+            <LogoutButton />
+          </div>
+        </div>
+
+        <nav className="mt-4 flex gap-1 overflow-x-auto lg:mt-9 lg:block lg:space-y-1">
+          {navigation.map(({ href, label, icon: Icon }) => {
+            const active = href === "/superadmin" ? pathname === href : pathname.startsWith(href);
+            return (
+              <Link
+                className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
+                  active
+                    ? "bg-teal-50 font-semibold text-[var(--primary)]"
+                    : "text-[var(--muted)] hover:bg-slate-50"
+                }`}
+                href={href}
+                key={href}
+              >
+                <Icon className="size-4" />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="mt-auto hidden rounded-2xl bg-slate-50 p-4 lg:block">
+          <p className="truncate text-sm font-medium">{nombre}</p>
+          <p className="mt-1 truncate text-xs text-[var(--muted)]">{correo}</p>
+          <div className="mt-3 border-t border-[var(--line)] pt-2">
+            <LogoutButton />
+          </div>
+        </div>
+      </aside>
+
+      <main className="p-5 sm:p-8">{children}</main>
+    </div>
+  );
+}

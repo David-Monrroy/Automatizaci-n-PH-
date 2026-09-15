@@ -4,13 +4,21 @@
 
 Arquitectura, modelo, seguridad, convenciones y criterios de aceptación.
 
+**Estado:** completada.
+
 ## Fase 1 — Base segura
 
 Aplicación, autenticación, perfiles, conjuntos, asignaciones, unidades, paneles y pruebas RLS.
 
+**Estado:** completada. El superadministrador gestiona conjuntos, administradores, asignaciones y
+unidades desde la interfaz. Las operaciones sensibles revocan sesiones cuando corresponde y quedan
+registradas en auditoría.
+
 ## Fase 2 — Primer flujo completo
 
 Propietarios, relación con unidades, vehículos, mascotas, formulario público de solicitudes, aprobación transaccional y auditoría.
+
+**Estado:** siguiente fase.
 
 ## Fase 3 — Operación complementaria
 
