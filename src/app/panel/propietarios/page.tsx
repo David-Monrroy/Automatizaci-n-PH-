@@ -35,47 +35,45 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
 
     if (!lista.length) return { lista, ownerUnits: [], ownerVehicles: [], ownerPets: [] };
     const ownerIds = lista.map((owner) => owner.id);
-    const [ownerUnits, ownerVehicles, ownerPets] = await Promise.all([
-      transaction
-        .select({
-          propietarioId: propietarioUnidades.propietarioId,
-          torre: unidades.torre,
-          codigo: unidades.codigo,
-          principal: propietarioUnidades.principal,
-        })
-        .from(propietarioUnidades)
-        .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
-        .where(
-          and(
-            inArray(propietarioUnidades.propietarioId, ownerIds),
-            eq(propietarioUnidades.activo, true),
-          ),
-        )
-        .orderBy(desc(propietarioUnidades.principal), asc(unidades.torre), asc(unidades.codigo)),
-      transaction
-        .select({
-          propietarioId: vehiculos.propietarioId,
-          placa: vehiculos.placa,
-          tipo: vehiculos.tipo,
-          marca: vehiculos.marca,
-          modelo: vehiculos.modelo,
-          color: vehiculos.color,
-        })
-        .from(vehiculos)
-        .where(and(inArray(vehiculos.propietarioId, ownerIds), eq(vehiculos.activo, true)))
-        .orderBy(asc(vehiculos.placa)),
-      transaction
-        .select({
-          propietarioId: mascotas.propietarioId,
-          nombre: mascotas.nombre,
-          especie: mascotas.especie,
-          raza: mascotas.raza,
-          color: mascotas.color,
-        })
-        .from(mascotas)
-        .where(and(inArray(mascotas.propietarioId, ownerIds), eq(mascotas.activo, true)))
-        .orderBy(asc(mascotas.nombre)),
-    ]);
+    const ownerUnits = await transaction
+      .select({
+        propietarioId: propietarioUnidades.propietarioId,
+        torre: unidades.torre,
+        codigo: unidades.codigo,
+        principal: propietarioUnidades.principal,
+      })
+      .from(propietarioUnidades)
+      .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
+      .where(
+        and(
+          inArray(propietarioUnidades.propietarioId, ownerIds),
+          eq(propietarioUnidades.activo, true),
+        ),
+      )
+      .orderBy(desc(propietarioUnidades.principal), asc(unidades.torre), asc(unidades.codigo));
+    const ownerVehicles = await transaction
+      .select({
+        propietarioId: vehiculos.propietarioId,
+        placa: vehiculos.placa,
+        tipo: vehiculos.tipo,
+        marca: vehiculos.marca,
+        modelo: vehiculos.modelo,
+        color: vehiculos.color,
+      })
+      .from(vehiculos)
+      .where(and(inArray(vehiculos.propietarioId, ownerIds), eq(vehiculos.activo, true)))
+      .orderBy(asc(vehiculos.placa));
+    const ownerPets = await transaction
+      .select({
+        propietarioId: mascotas.propietarioId,
+        nombre: mascotas.nombre,
+        especie: mascotas.especie,
+        raza: mascotas.raza,
+        color: mascotas.color,
+      })
+      .from(mascotas)
+      .where(and(inArray(mascotas.propietarioId, ownerIds), eq(mascotas.activo, true)))
+      .orderBy(asc(mascotas.nombre));
     return { lista, ownerUnits, ownerVehicles, ownerPets };
   });
 

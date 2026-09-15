@@ -67,15 +67,49 @@ function errorMessage(error: unknown) {
     return error.issues[0]?.message ?? "Revisa la información del formulario";
   }
 
-  if (typeof error === "object" && error && "code" in error && error.code === "23505") {
-    const constraint = "constraint" in error ? String(error.constraint) : "";
+  const databaseError = findDatabaseError(error);
+  if (databaseError?.code === "23505") {
+    const constraint = databaseError.constraint ?? "";
     if (constraint.includes("users_email")) return "Ya existe una cuenta con ese correo";
     if (constraint.includes("conjuntos_slug")) return "Ese identificador de URL ya está en uso";
     if (constraint.includes("unidades_conjunto")) return "La unidad ya existe en esa torre";
     return "Ya existe un registro con esos datos";
   }
 
-  return error instanceof Error ? error.message : "No fue posible guardar los cambios";
+  const publicMessages = new Set([
+    "No fue posible crear el conjunto",
+    "El conjunto no existe",
+    "No fue posible actualizar el conjunto",
+    "El conjunto seleccionado no existe",
+    "Activa el conjunto antes de asignarle un administrador",
+    "El administrador no existe",
+    "No puedes asignar un administrador a un conjunto inactivo",
+    "Activa el conjunto antes de habilitar este administrador",
+    "La cuenta no tiene acceso mediante contraseña",
+    "No fue posible crear la unidad",
+    "La unidad no existe",
+  ]);
+  if (error instanceof Error && publicMessages.has(error.message)) return error.message;
+  return "No fue posible guardar los cambios. Intenta nuevamente";
+}
+
+function findDatabaseError(error: unknown) {
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+
+  while (typeof current === "object" && current && !visited.has(current)) {
+    visited.add(current);
+    const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string") {
+      return {
+        code: candidate.code,
+        constraint: typeof candidate.constraint === "string" ? candidate.constraint : undefined,
+      };
+    }
+    current = candidate.cause;
+  }
+
+  return null;
 }
 
 function finish(path: string, type: "success" | "error", message: string): never {

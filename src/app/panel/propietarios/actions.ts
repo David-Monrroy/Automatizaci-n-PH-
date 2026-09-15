@@ -68,14 +68,48 @@ function errorMessage(error: unknown) {
   if (error instanceof z.ZodError) {
     return error.issues[0]?.message ?? "Revisa la información del formulario";
   }
-  if (typeof error === "object" && error && "code" in error && error.code === "23505") {
-    const constraint = "constraint" in error ? String(error.constraint) : "";
+  const databaseError = findDatabaseError(error);
+  if (databaseError?.code === "23505") {
+    const constraint = databaseError.constraint ?? "";
     if (constraint.includes("propietarios_documento")) return "Ya existe un propietario con ese documento";
     if (constraint.includes("vehiculos_placa")) return "La placa ya está registrada en el conjunto";
     if (constraint.includes("propietario_unidades_pkey")) return "La unidad ya está vinculada";
     return "Ya existe un registro con esos datos";
   }
-  return error instanceof Error ? error.message : "No fue posible guardar los cambios";
+  if (databaseError?.code === "23503") return "No se pueden relacionar registros de conjuntos diferentes";
+  if (databaseError?.code === "42501") return "No tienes permiso para realizar esta acción";
+
+  const publicMessages = new Set([
+    "No fue posible crear el propietario",
+    "El propietario no existe",
+    "El propietario o la unidad no pertenece a este conjunto",
+    "La relación con la unidad no existe",
+    "El propietario no pertenece a este conjunto",
+    "No fue posible crear el vehículo",
+    "No fue posible crear la mascota",
+    "El registro no existe",
+  ]);
+  if (error instanceof Error && publicMessages.has(error.message)) return error.message;
+  return "No fue posible guardar los cambios. Intenta nuevamente";
+}
+
+function findDatabaseError(error: unknown) {
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+
+  while (typeof current === "object" && current && !visited.has(current)) {
+    visited.add(current);
+    const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string") {
+      return {
+        code: candidate.code,
+        constraint: typeof candidate.constraint === "string" ? candidate.constraint : undefined,
+      };
+    }
+    current = candidate.cause;
+  }
+
+  return null;
 }
 
 async function metadata() {
