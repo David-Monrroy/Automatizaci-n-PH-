@@ -1,0 +1,33 @@
+# Plan de implementación
+
+## Fase 0 — Definición
+
+Arquitectura, modelo, seguridad, convenciones y criterios de aceptación.
+
+## Fase 1 — Base segura
+
+Aplicación, autenticación, perfiles, conjuntos, asignaciones, unidades, paneles y pruebas RLS.
+
+## Fase 2 — Primer flujo completo
+
+Propietarios, relación con unidades, vehículos, mascotas, formulario público de solicitudes, aprobación transaccional y auditoría.
+
+## Fase 3 — Operación complementaria
+
+Empleados autorizados, operadores turísticos y proveedores.
+
+## Fase 4 — Mantenimientos
+
+Planes recurrentes, ejecuciones, notificaciones, tokens seguros, evidencias y revisión.
+
+## Fase 5 — Gestión e informes
+
+Dashboard definitivo, actividades, exportación a Excel y generación de PDF.
+
+## Fase 6 — Piloto
+
+Depuración de datos, importación de Las Tres Carabelas, pruebas de aceptación, respaldos, observabilidad y salida controlada a producción.
+
+## Cierre de cada fase
+
+Una fase termina únicamente cuando compila, pasan sus pruebas, existe una demostración verificable y la documentación refleja el resultado final.

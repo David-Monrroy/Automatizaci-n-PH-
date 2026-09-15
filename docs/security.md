@@ -1,0 +1,34 @@
+# Seguridad y aislamiento
+
+## Capas
+
+1. Better Auth valida identidad, contraseña y sesión.
+2. El servidor comprueba que perfil, conjunto y asignación estén activos.
+3. Todas las operaciones reciben el contexto del usuario desde la sesión; nunca desde un campo enviado por el navegador.
+4. PostgreSQL aplica RLS sobre cada tabla operativa.
+5. Llaves foráneas compuestas evitarán relaciones entre registros de conjuntos distintos.
+
+La aplicación mantiene una conexión limitada a las tablas de autenticación y otra conexión operativa que inicia con el rol `app_runtime`. La primera solo resuelve sesiones e identidad; los módulos de negocio no pueden importarla.
+
+## Contexto de PostgreSQL
+
+Cada transacción operativa configura de forma local:
+
+- `app.current_user_id`
+- `app.current_tenant_id`
+- `app.current_role`
+
+Después cambia al rol restringido `app_runtime`. Las variables desaparecen al terminar la transacción y no se filtran entre conexiones reutilizadas.
+
+## Reglas
+
+- Un administrador consulta y modifica únicamente su `conjunto_id`.
+- El superadministrador gestiona conjuntos y usuarios.
+- Las tablas críticas usan eliminación lógica.
+- La auditoría no permite actualización ni eliminación desde la aplicación.
+- Los archivos son privados y se consultan mediante enlaces temporales.
+- Los secretos nunca se guardan en Git.
+
+## Pruebas obligatorias
+
+Cada nueva tabla operativa debe demostrar `SELECT`, `INSERT`, `UPDATE` y `DELETE` permitidos y denegados para identidades representativas.

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: gestion_ph
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gestion_ph"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - gestion_ph_postgres:/var/lib/postgresql/data
+
+volumes:
+  gestion_ph_postgres:
