@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   foreignKey,
   index,
   jsonb,
@@ -12,6 +13,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -29,6 +31,24 @@ export const systemRoleEnum = pgEnum("system_role", [
 export const documentTypeEnum = pgEnum("document_type", ["CC", "CE", "PASAPORTE", "NIT", "OTRO"]);
 
 export const vehicleTypeEnum = pgEnum("vehicle_type", ["AUTOMOVIL", "MOTO", "BICICLETA", "OTRO"]);
+
+export const requestOperationEnum = pgEnum("request_operation", ["NUEVA", "ACTUALIZACION", "ELIMINACION"]);
+
+export const requestInformationTypeEnum = pgEnum("request_information_type", [
+  "PROPIETARIO",
+  "EMPLEADO_AUTORIZADO",
+  "OPERADOR_TURISTICO",
+  "PROVEEDOR",
+  "MANTENIMIENTO",
+  "ACTIVIDAD_INFORME",
+]);
+
+export const requestStatusEnum = pgEnum("request_status", [
+  "PENDIENTE_VERIFICACION",
+  "PENDIENTE",
+  "APROBADA",
+  "RECHAZADA",
+]);
 
 export const users = pgTable(
   "users",
@@ -272,6 +292,40 @@ export const mascotas = pgTable(
   ],
 );
 
+export const solicitudes = pgTable(
+  "solicitudes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull().references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    operacion: requestOperationEnum("operacion").notNull(),
+    tipoInformacion: requestInformationTypeEnum("tipo_informacion").notNull(),
+    estado: requestStatusEnum("estado").default("PENDIENTE_VERIFICACION").notNull(),
+    solicitanteNombre: varchar("solicitante_nombre", { length: 180 }).notNull(),
+    solicitanteCorreo: varchar("solicitante_correo", { length: 320 }).notNull(),
+    solicitanteTelefono: varchar("solicitante_telefono", { length: 40 }),
+    referencia: varchar("referencia", { length: 160 }),
+    detalle: text("detalle"),
+    registroObjetivoId: uuid("registro_objetivo_id"),
+    datosPropuestos: jsonb("datos_propuestos").$type<Record<string, unknown>>().default({}).notNull(),
+    correoVerificadoAt: timestamp("correo_verificado_at", { withTimezone: true }),
+    revisadoPor: uuid("revisado_por").references(() => users.id, { onDelete: "restrict" }),
+    revisadoAt: timestamp("revisado_at", { withTimezone: true }),
+    observacionesAdministrador: text("observaciones_administrador"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("solicitudes_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    index("solicitudes_conjunto_estado_fecha_idx").on(table.conjuntoId, table.estado, table.createdAt),
+    index("solicitudes_conjunto_tipo_idx").on(table.conjuntoId, table.tipoInformacion),
+    index("solicitudes_registro_objetivo_idx").on(table.conjuntoId, table.registroObjetivoId),
+    check(
+      "solicitudes_revision_completa_check",
+      sql`${table.estado} not in ('APROBADA', 'RECHAZADA') or (${table.revisadoPor} is not null and ${table.revisadoAt} is not null)`,
+    ),
+  ],
+);
+
 export const auditoria = pgTable(
   "auditoria",
   {
@@ -285,7 +339,7 @@ export const auditoria = pgTable(
     accion: varchar("accion", { length: 100 }).notNull(),
     tipoRegistro: varchar("tipo_registro", { length: 80 }).notNull(),
     registroId: uuid("registro_id"),
-    solicitudId: uuid("solicitud_id"),
+    solicitudId: uuid("solicitud_id").references(() => solicitudes.id, { onDelete: "restrict" }),
     datosAnteriores: jsonb("datos_anteriores"),
     datosNuevos: jsonb("datos_nuevos"),
     direccionIp: varchar("direccion_ip", { length: 64 }),

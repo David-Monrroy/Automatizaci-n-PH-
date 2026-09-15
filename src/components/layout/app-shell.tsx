@@ -16,7 +16,7 @@ import { LogoutButton } from "./logout-button";
 
 const navigation = [
   { label: "Inicio", icon: Home, href: "/panel" },
-  { label: "Solicitudes", icon: ClipboardList },
+  { label: "Solicitudes", icon: ClipboardList, href: "/panel/solicitudes" },
   { label: "Propietarios", icon: Users, href: "/panel/propietarios" },
   { label: "Mantenimientos", icon: Wrench },
   { label: "Evidencias", icon: FileCheck2 },

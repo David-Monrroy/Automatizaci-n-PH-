@@ -36,3 +36,15 @@ conjunto puede agregar más apartamentos desde la ficha del propietario.
 Las relaciones usan llaves foráneas compuestas con `conjunto_id`. PostgreSQL impide vincular
 registros que pertenezcan a conjuntos diferentes, incluso si la aplicación enviara identificadores
 incorrectos.
+
+## Fase 2 — bandeja de solicitudes
+
+- `solicitudes`: operación solicitada, tipo de información, estado, solicitante, referencia,
+  detalle, propuesta estructurada y relación opcional con el registro objetivo.
+- Estados: pendiente de verificación, pendiente, aprobada y rechazada.
+- La revisión conserva el usuario, la fecha y las observaciones administrativas.
+- El vínculo `auditoria.solicitud_id` permite seguir cada aprobación desde la solicitud hasta los
+  cambios aplicados.
+
+Las solicitudes no admiten eliminación física desde la aplicación. Su acceso operativo pertenece
+exclusivamente al administrador del conjunto correspondiente.

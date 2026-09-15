@@ -20,8 +20,9 @@ Propietarios, relación con unidades, vehículos, mascotas, formulario público 
 
 **Estado:** iniciada. El bloque interno de propietarios, relaciones con unidades, vehículos y mascotas
 está implementado. Los apartamentos se escriben al registrar al propietario y se crean o reutilizan
-automáticamente dentro del conjunto. El siguiente bloque corresponde al formulario público,
-verificación por correo y aprobación transaccional.
+automáticamente dentro del conjunto. La bandeja interna de solicitudes y su aislamiento por conjunto
+están implementados. El siguiente bloque corresponde al formulario público, verificación por correo
+y aprobación transaccional.
 
 ## Fase 3 — Operación complementaria
 
