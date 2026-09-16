@@ -66,7 +66,7 @@ const updateProposalSchema = z.object({
   correoPropietario: z.union([z.email("El nuevo correo no es válido").max(320), z.literal("")]),
   telefonoPropietario: z.string().trim().max(40),
   observaciones: z.string().trim().max(2000),
-  detalle: z.string().trim().min(10, "Explica la actualización en al menos 10 caracteres").max(3000),
+  detalle: z.string().trim().max(3000),
 });
 
 function field(formData: FormData, name: string) {
@@ -168,7 +168,6 @@ function publicError(error: unknown) {
     "Escribe el nombre completo del propietario",
     "Escribe un correo válido para el propietario",
     "El nuevo correo no es válido",
-    "Explica la solicitud en al menos 10 caracteres",
     "Indica al menos un dato que deseas actualizar",
     "El propietario ya está registrado. Selecciona actualización",
     "No encontramos un propietario con ese documento",
@@ -225,10 +224,6 @@ export async function createPublicRequestAction(slug: string, formData: FormData
     if (values.operacion === "NUEVA" && !values.correoPropietario) {
       throw new Error("Escribe un correo válido para el propietario");
     }
-    if (values.operacion === "ELIMINACION" && values.detalle.length < 10) {
-      throw new Error("Explica la solicitud en al menos 10 caracteres");
-    }
-
     const apartments = values.operacion === "NUEVA" ? parseApartments(formData, true) : [];
     const vehicles = values.operacion === "NUEVA" ? parseVehicles(formData) : [];
     const pets = values.operacion === "NUEVA" ? parsePets(formData) : [];
@@ -325,7 +320,7 @@ export async function createPublicRequestAction(slug: string, formData: FormData
           referencia: principalApartment
             ? (principalApartment.torre ? `${principalApartment.torre} · ${principalApartment.codigo}` : principalApartment.codigo)
             : `${values.tipoDocumento} ${values.numeroDocumento}`,
-          detalle: values.operacion === "ACTUALIZACION" ? null : values.detalle,
+          detalle: values.operacion === "ACTUALIZACION" ? null : values.detalle || null,
           registroObjetivoId: existingOwner?.id ?? null,
           datosPropuestos: proposedData,
         })
@@ -431,7 +426,12 @@ export async function verifyPublicRequestAction(slug: string, formData: FormData
     const readyStatus = request.operacion === "ACTUALIZACION" ? "PENDIENTE_VERIFICACION" : "PENDIENTE";
     await transaction
       .update(solicitudes)
-      .set({ estado: readyStatus, correoVerificadoAt: verifiedAt, updatedAt: verifiedAt })
+      .set({
+        estado: readyStatus,
+        correoVerificadoAt: verifiedAt,
+        enviadaAt: request.operacion === "ACTUALIZACION" ? null : verifiedAt,
+        updatedAt: verifiedAt,
+      })
       .where(eq(solicitudes.id, request.id));
     await transaction.insert(auditoria).values({
       conjuntoId: tenant.id,
@@ -542,7 +542,7 @@ export async function completePublicUpdateAction(
           eq(solicitudes.id, requestId),
           eq(solicitudes.operacion, "ACTUALIZACION"),
           inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
-          isNull(solicitudes.detalle),
+          isNull(solicitudes.enviadaAt),
         ))
         .limit(1);
       if (!request) throw new Error("La actualización ya fue completada o no está disponible");
@@ -576,11 +576,17 @@ export async function completePublicUpdateAction(
 
       const [updated] = await transaction
         .update(solicitudes)
-        .set({ estado: "PENDIENTE", datosPropuestos: proposedData, detalle: values.detalle, updatedAt: completedAt })
+        .set({
+          estado: "PENDIENTE",
+          datosPropuestos: proposedData,
+          detalle: values.detalle || null,
+          enviadaAt: completedAt,
+          updatedAt: completedAt,
+        })
         .where(and(
           eq(solicitudes.id, request.id),
           inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
-          isNull(solicitudes.detalle),
+          isNull(solicitudes.enviadaAt),
         ))
         .returning({ id: solicitudes.id, codigo: solicitudes.codigo });
       if (!updated) throw new Error("La actualización ya fue completada o no está disponible");

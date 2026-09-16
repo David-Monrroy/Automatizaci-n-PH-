@@ -311,6 +311,7 @@ export const solicitudes = pgTable(
     registroObjetivoId: uuid("registro_objetivo_id"),
     datosPropuestos: jsonb("datos_propuestos").$type<Record<string, unknown>>().default({}).notNull(),
     correoVerificadoAt: timestamp("correo_verificado_at", { withTimezone: true }),
+    enviadaAt: timestamp("enviada_at", { withTimezone: true }),
     revisadoPor: uuid("revisado_por").references(() => users.id, { onDelete: "restrict" }),
     revisadoAt: timestamp("revisado_at", { withTimezone: true }),
     observacionesAdministrador: text("observaciones_administrador"),

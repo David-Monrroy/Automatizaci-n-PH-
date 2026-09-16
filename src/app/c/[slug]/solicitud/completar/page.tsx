@@ -41,7 +41,7 @@ export default async function CompleteUpdatePage({ params, searchParams }: PageP
           eq(solicitudes.id, query.id!),
           eq(solicitudes.operacion, "ACTUALIZACION"),
           inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
-          isNull(solicitudes.detalle),
+          isNull(solicitudes.enviadaAt),
         ))
         .limit(1);
       if (!request?.ownerId) return null;

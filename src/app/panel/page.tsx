@@ -1,4 +1,4 @@
-import { and, count, eq, isNotNull, ne, or } from "drizzle-orm";
+import { and, count, eq, isNotNull } from "drizzle-orm";
 import { Building, ClipboardClock, ShieldCheck, Users } from "lucide-react";
 import { redirect } from "next/navigation";
 
@@ -28,7 +28,7 @@ export default async function PanelPage() {
       .from(solicitudes)
       .where(and(
         eq(solicitudes.estado, "PENDIENTE"),
-        or(ne(solicitudes.operacion, "ACTUALIZACION"), isNotNull(solicitudes.detalle)),
+        isNotNull(solicitudes.enviadaAt),
       ));
     return {
       units: unitSummary?.total ?? 0,

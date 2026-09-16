@@ -69,7 +69,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const data = await withActorContext(actor, async (transaction) => {
     const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
     if (!request) return null;
-    if (request.estado === "PENDIENTE_VERIFICACION" || (request.operacion === "ACTUALIZACION" && !request.detalle)) return null;
+    if (request.estado === "PENDIENTE_VERIFICACION" || !request.enviadaAt) return null;
 
     const [owner] = request.tipoInformacion === "PROPIETARIO" && request.registroObjetivoId
       ? await transaction.select().from(propietarios).where(eq(propietarios.id, request.registroObjetivoId)).limit(1)

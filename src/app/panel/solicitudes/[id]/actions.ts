@@ -85,6 +85,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       if (request.tipoInformacion !== "PROPIETARIO") throw new Error("Este tipo de solicitud todavía no se puede aprobar");
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
       if (!request.correoVerificadoAt) throw new Error("El correo de la solicitud todavía no está verificado");
+      if (!request.enviadaAt) throw new Error("La solicitud todavía no fue enviada por el usuario");
 
       let ownerId: string;
       if (request.operacion === "NUEVA") {
@@ -147,6 +148,7 @@ export async function rejectOwnerRequestAction(requestId: string, formData: Form
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
+      if (!request.enviadaAt) throw new Error("La solicitud todavía no fue enviada por el usuario");
 
       const reviewedAt = new Date();
       await transaction
@@ -416,6 +418,7 @@ function decisionError(error: unknown) {
     "Este tipo de solicitud todavía no se puede aprobar",
     "La solicitud ya fue procesada o todavía no está verificada",
     "El correo de la solicitud todavía no está verificado",
+    "La solicitud todavía no fue enviada por el usuario",
     "La solicitud no tiene un propietario relacionado",
     "No fue posible crear el propietario",
     "No fue posible registrar el apartamento",

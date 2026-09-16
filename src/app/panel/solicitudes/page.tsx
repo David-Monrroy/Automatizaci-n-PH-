@@ -29,7 +29,7 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
   const tipo = isInformationType(params.tipo) ? params.tipo : undefined;
   const completedRequest = and(
     ne(solicitudes.estado, "PENDIENTE_VERIFICACION"),
-    or(ne(solicitudes.operacion, "ACTUALIZACION"), isNotNull(solicitudes.detalle)),
+    isNotNull(solicitudes.enviadaAt),
   );
 
   const data = await withActorContext(actor, async (transaction) => {

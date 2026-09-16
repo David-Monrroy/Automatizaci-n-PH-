@@ -128,8 +128,8 @@ export function OwnerUpdateFields({
       </section>
 
       <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
-        <h2 className="text-lg font-semibold">3. Detalle de la actualización</h2>
-        <label className="mt-4 block space-y-2 text-sm font-medium"><span>Explica brevemente los cambios solicitados</span><textarea className="min-h-32 w-full rounded-xl border border-[var(--line)] p-3 outline-none invalid:border-red-300 focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" maxLength={3000} minLength={10} name="detalle" required /></label>
+        <h2 className="text-lg font-semibold">3. Detalle adicional (opcional)</h2>
+        <label className="mt-4 block space-y-2 text-sm font-medium"><span>Puedes agregar una aclaración sobre los cambios</span><textarea className="min-h-32 w-full rounded-xl border border-[var(--line)] p-3 outline-none focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" maxLength={3000} name="detalle" /></label>
         <div className="mt-6"><SubmitButton>Enviar actualización a la administración</SubmitButton></div>
       </section>
     </>

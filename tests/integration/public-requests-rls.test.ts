@@ -179,7 +179,7 @@ describe("flujo público de solicitudes", () => {
       expect(legacyVehicles.rows).toEqual([{ id: ids.vehicleA }]);
       expect(legacyPets.rows).toEqual([{ id: ids.petA }]);
       const completed = await client.query(
-        "update solicitudes set detalle = 'Actualización completada' where id = $1",
+        "update solicitudes set detalle = null, enviada_at = now() where id = $1",
         [ids.requestA],
       );
       expect(completed.rowCount).toBe(1);
