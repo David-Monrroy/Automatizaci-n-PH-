@@ -10,12 +10,16 @@ import {
   PawPrint,
   TriangleAlert,
   UserRound,
+  XCircle,
+  CheckCircle2,
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { RequestDecisionPanel } from "@/components/requests/request-decision-panel";
+import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
 import {
   mascotas,
@@ -31,8 +35,12 @@ import {
   requestStatusClass,
 } from "@/lib/request-labels";
 import { requireTenantAdmin } from "@/lib/tenant";
+import { approveOwnerRequestAction, rejectOwnerRequestAction } from "./actions";
 
-type PageProps = { params: Promise<{ id: string }> };
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ type?: string; message?: string }>;
+};
 
 type ApartmentInfo = { torre: string; codigo: string };
 type VehicleInfo = { placa: string; tipo: string };
@@ -52,9 +60,10 @@ type StructuredProposal = {
   mascotas?: PetInfo[];
 };
 
-export default async function SolicitudDetailPage({ params }: PageProps) {
+export default async function SolicitudDetailPage({ params, searchParams }: PageProps) {
   const actor = await requireTenantAdmin();
   const { id } = await params;
+  const notice = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
 
   const data = await withActorContext(actor, async (transaction) => {
@@ -91,6 +100,8 @@ export default async function SolicitudDetailPage({ params }: PageProps) {
   if (!data) notFound();
   const { request, owner } = data;
   const proposal = parseProposal(request.datosPropuestos);
+  const approveAction = approveOwnerRequestAction.bind(null, request.id);
+  const rejectAction = rejectOwnerRequestAction.bind(null, request.id);
   const title = request.operacion === "NUEVA"
     ? "Registrar nuevo propietario"
     : request.operacion === "ACTUALIZACION"
@@ -124,8 +135,9 @@ export default async function SolicitudDetailPage({ params }: PageProps) {
             {REQUEST_STATUS_LABELS[request.estado]}
           </span>
         </header>
+        <div className="mt-6"><Notice message={notice.message} type={notice.type} /></div>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <main className="min-w-0 space-y-6">
             {request.operacion === "NUEVA" ? (
               <NewOwnerRequest proposal={proposal} />
@@ -146,15 +158,20 @@ export default async function SolicitudDetailPage({ params }: PageProps) {
               <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{request.detalle || "Sin detalle adicional."}</p>
             </section>
 
-            {request.observacionesAdministrador ? (
-              <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
-                <h2 className="font-semibold">Observaciones de la administración</h2>
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{request.observacionesAdministrador}</p>
-              </section>
-            ) : null}
           </main>
 
           <aside className="space-y-5">
+            {request.estado === "PENDIENTE" ? (
+              <RequestDecisionPanel approveAction={approveAction} operation={request.operacion} rejectAction={rejectAction} />
+            ) : request.estado === "APROBADA" || request.estado === "RECHAZADA" ? (
+              <DecisionSummary
+                date={request.revisadoAt}
+                note={request.observacionesAdministrador}
+                reviewer="Administrador del conjunto"
+                status={request.estado}
+              />
+            ) : null}
+
             <section className="rounded-2xl border border-[var(--line)] bg-white p-5">
               <div className="flex items-center gap-2 text-[var(--primary)]">
                 <MailCheck className="size-5" />
@@ -296,6 +313,31 @@ function RelatedInformation({ proposal }: { proposal: StructuredProposal }) {
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+function DecisionSummary({
+  status,
+  reviewer,
+  date,
+  note,
+}: {
+  status: "APROBADA" | "RECHAZADA";
+  reviewer: string;
+  date: Date | null;
+  note: string | null;
+}) {
+  const approved = status === "APROBADA";
+  return (
+    <section className={`rounded-2xl border p-5 ${approved ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"}`}>
+      <div className={`flex items-center gap-2 ${approved ? "text-emerald-800" : "text-red-800"}`}>
+        {approved ? <CheckCircle2 className="size-5" /> : <XCircle className="size-5" />}
+        <h2 className="font-semibold">Solicitud {approved ? "aprobada" : "rechazada"}</h2>
+      </div>
+      <p className={`mt-4 text-sm font-medium ${approved ? "text-emerald-950" : "text-red-950"}`}>{reviewer}</p>
+      {date ? <p className={`mt-1 text-xs ${approved ? "text-emerald-700" : "text-red-700"}`}>{formatDate(date)}</p> : null}
+      {note ? <p className={`mt-4 whitespace-pre-wrap border-t pt-4 text-sm leading-6 ${approved ? "border-emerald-200 text-emerald-900" : "border-red-200 text-red-900"}`}>{note}</p> : null}
     </section>
   );
 }

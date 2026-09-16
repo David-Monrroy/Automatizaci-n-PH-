@@ -1,0 +1,414 @@
+"use server";
+
+import { and, eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { withActorContext, type AppTransaction } from "@/db/context";
+import {
+  auditoria,
+  mascotas,
+  propietarios,
+  propietarioUnidades,
+  solicitudes,
+  unidades,
+  vehiculos,
+} from "@/db/schema";
+import type { Actor } from "@/lib/authorization";
+import { requireTenantAdmin } from "@/lib/tenant";
+
+const documentTypes = ["CC", "CE", "PASAPORTE", "NIT", "OTRO"] as const;
+const vehicleTypes = ["AUTOMOVIL", "MOTO", "BICICLETA", "OTRO"] as const;
+const requestIdSchema = z.uuid("La solicitud no es válida");
+const adminNoteSchema = z.string().trim().max(2000, "La observación es demasiado larga");
+const rejectionReasonSchema = z.string().trim().min(10, "Escribe un motivo de al menos 10 caracteres").max(2000, "El motivo es demasiado largo");
+
+const apartmentSchema = z.object({
+  torre: z.string().trim().max(80),
+  codigo: z.string().trim().min(1, "La solicitud no contiene un apartamento válido").max(40),
+});
+const vehicleSchema = z.object({
+  placa: z.string().trim().min(2, "La solicitud contiene una placa inválida").max(20),
+  tipo: z.enum(vehicleTypes),
+});
+const petSchema = z.object({
+  nombre: z.string().trim().min(1, "La solicitud contiene una mascota sin nombre").max(120),
+  especie: z.string().trim().min(2, "La solicitud contiene una mascota sin tipo").max(80),
+});
+const newOwnerSchema = z.object({
+  tipoDocumento: z.enum(documentTypes),
+  numeroDocumento: z.string().trim().min(3).max(40),
+  nombre: z.string().trim().min(2).max(180),
+  correo: z.email().max(320),
+  telefono: z.string().trim().max(40).optional(),
+  observaciones: z.string().trim().max(2000).optional(),
+});
+const ownerChangesSchema = z.object({
+  nombre: z.string().trim().min(2).max(180).optional(),
+  correo: z.email().max(320).optional(),
+  telefono: z.string().trim().max(40).optional(),
+  observaciones: z.string().trim().max(2000).optional(),
+});
+const newRequestSchema = z.object({
+  propietario: newOwnerSchema,
+  apartamentos: z.array(apartmentSchema).min(1, "La solicitud debe incluir al menos un apartamento").max(10),
+  vehiculos: z.array(vehicleSchema).max(10).optional(),
+  mascotas: z.array(petSchema).max(10).optional(),
+});
+const updateRequestSchema = z.object({
+  propietario: ownerChangesSchema,
+  apartamentos: z.array(apartmentSchema).max(10).optional(),
+  vehiculos: z.array(vehicleSchema).max(10).optional(),
+  mascotas: z.array(petSchema).max(10).optional(),
+});
+
+export async function approveOwnerRequestAction(requestId: string, formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const path = requestPath(requestId);
+  const requestMetadataValue = await requestMetadata();
+
+  try {
+    const id = requestIdSchema.parse(requestId);
+    const adminNote = adminNoteSchema.parse(String(formData.get("observaciones") ?? ""));
+
+    await withActorContext(actor, async (transaction) => {
+      await lockRequest(transaction, id);
+      const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
+      if (!request) throw new Error("La solicitud no existe");
+      if (request.tipoInformacion !== "PROPIETARIO") throw new Error("Este tipo de solicitud todavía no se puede aprobar");
+      if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
+      if (!request.correoVerificadoAt) throw new Error("El correo de la solicitud todavía no está verificado");
+
+      let ownerId: string;
+      if (request.operacion === "NUEVA") {
+        ownerId = await applyNewOwner(transaction, actor, request.datosPropuestos, id);
+      } else if (request.operacion === "ACTUALIZACION") {
+        if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
+        ownerId = request.registroObjetivoId;
+        await applyOwnerUpdate(transaction, actor, ownerId, request.datosPropuestos);
+      } else {
+        if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
+        ownerId = request.registroObjetivoId;
+        await applyOwnerDeactivation(transaction, ownerId);
+      }
+
+      const reviewedAt = new Date();
+      await transaction
+        .update(solicitudes)
+        .set({
+          estado: "APROBADA",
+          registroObjetivoId: ownerId,
+          revisadoPor: actor.userId,
+          revisadoAt: reviewedAt,
+          observacionesAdministrador: adminNote || null,
+          updatedAt: reviewedAt,
+        })
+        .where(eq(solicitudes.id, id));
+      await transaction.insert(auditoria).values({
+        conjuntoId: actor.conjuntoId,
+        usuarioId: actor.userId,
+        accion: "APROBAR_SOLICITUD",
+        tipoRegistro: "SOLICITUD",
+        registroId: id,
+        solicitudId: id,
+        datosAnteriores: { estado: "PENDIENTE" },
+        datosNuevos: { estado: "APROBADA", operacion: request.operacion, propietarioId: ownerId },
+        ...requestMetadataValue,
+      });
+    });
+  } catch (error) {
+    finish(path, "error", decisionError(error));
+  }
+
+  revalidateDecisionPaths(requestId);
+  finish(path, "success", "Solicitud aprobada y cambios aplicados correctamente");
+}
+
+export async function rejectOwnerRequestAction(requestId: string, formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const path = requestPath(requestId);
+  const requestMetadataValue = await requestMetadata();
+
+  try {
+    const id = requestIdSchema.parse(requestId);
+    const reason = rejectionReasonSchema.parse(String(formData.get("motivo") ?? ""));
+
+    await withActorContext(actor, async (transaction) => {
+      await lockRequest(transaction, id);
+      const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
+      if (!request) throw new Error("La solicitud no existe");
+      if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
+
+      const reviewedAt = new Date();
+      await transaction
+        .update(solicitudes)
+        .set({
+          estado: "RECHAZADA",
+          revisadoPor: actor.userId,
+          revisadoAt: reviewedAt,
+          observacionesAdministrador: reason,
+          updatedAt: reviewedAt,
+        })
+        .where(eq(solicitudes.id, id));
+      await transaction.insert(auditoria).values({
+        conjuntoId: actor.conjuntoId,
+        usuarioId: actor.userId,
+        accion: "RECHAZAR_SOLICITUD",
+        tipoRegistro: "SOLICITUD",
+        registroId: id,
+        solicitudId: id,
+        datosAnteriores: { estado: "PENDIENTE" },
+        datosNuevos: { estado: "RECHAZADA", motivo: reason },
+        ...requestMetadataValue,
+      });
+    });
+  } catch (error) {
+    finish(path, "error", decisionError(error));
+  }
+
+  revalidateDecisionPaths(requestId);
+  finish(path, "success", "Solicitud rechazada correctamente");
+}
+
+async function applyNewOwner(transaction: AppTransaction, actor: Actor, rawData: Record<string, unknown>, requestId: string) {
+  const values = newRequestSchema.parse(rawData);
+  const [created] = await transaction
+    .insert(propietarios)
+    .values({
+      conjuntoId: actor.conjuntoId!,
+      tipoDocumento: values.propietario.tipoDocumento,
+      numeroDocumento: values.propietario.numeroDocumento.toUpperCase(),
+      nombre: values.propietario.nombre,
+      correo: values.propietario.correo.toLowerCase(),
+      telefono: values.propietario.telefono || null,
+      observaciones: values.propietario.observaciones || null,
+    })
+    .returning({ id: propietarios.id });
+  if (!created) throw new Error("No fue posible crear el propietario");
+
+  await syncApartments(transaction, actor, created.id, values.apartamentos);
+  await syncVehicles(transaction, actor, created.id, values.vehiculos ?? []);
+  await replacePets(transaction, actor, created.id, values.mascotas ?? []);
+  await transaction.insert(auditoria).values({
+    conjuntoId: actor.conjuntoId,
+    usuarioId: actor.userId,
+    accion: "CREAR_PROPIETARIO_DESDE_SOLICITUD",
+    tipoRegistro: "PROPIETARIO",
+    registroId: created.id,
+    solicitudId: requestId,
+    datosNuevos: values,
+  });
+  return created.id;
+}
+
+async function applyOwnerUpdate(transaction: AppTransaction, actor: Actor, ownerId: string, rawData: Record<string, unknown>) {
+  const values = updateRequestSchema.parse(rawData);
+  const [previous] = await transaction.select().from(propietarios).where(eq(propietarios.id, ownerId)).limit(1);
+  if (!previous) throw new Error("El propietario relacionado ya no existe");
+  if (!previous.activo) throw new Error("El propietario relacionado está inactivo");
+
+  const ownerChanges = values.propietario;
+  if (Object.keys(ownerChanges).length) {
+    await transaction
+      .update(propietarios)
+      .set({
+        ...(ownerChanges.nombre !== undefined ? { nombre: ownerChanges.nombre } : {}),
+        ...(ownerChanges.correo !== undefined ? { correo: ownerChanges.correo.toLowerCase() } : {}),
+        ...(ownerChanges.telefono !== undefined ? { telefono: ownerChanges.telefono || null } : {}),
+        ...(ownerChanges.observaciones !== undefined ? { observaciones: ownerChanges.observaciones || null } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(propietarios.id, ownerId));
+  }
+  if (values.apartamentos !== undefined) await syncApartments(transaction, actor, ownerId, values.apartamentos);
+  if (values.vehiculos !== undefined) await syncVehicles(transaction, actor, ownerId, values.vehiculos);
+  if (values.mascotas !== undefined) await replacePets(transaction, actor, ownerId, values.mascotas);
+
+  await transaction.insert(auditoria).values({
+    conjuntoId: actor.conjuntoId,
+    usuarioId: actor.userId,
+    accion: "ACTUALIZAR_PROPIETARIO_DESDE_SOLICITUD",
+    tipoRegistro: "PROPIETARIO",
+    registroId: ownerId,
+    datosAnteriores: {
+      nombre: previous.nombre,
+      correo: previous.correo,
+      telefono: previous.telefono,
+      observaciones: previous.observaciones,
+    },
+    datosNuevos: values,
+  });
+}
+
+async function applyOwnerDeactivation(transaction: AppTransaction, ownerId: string) {
+  const [owner] = await transaction.select({ id: propietarios.id, activo: propietarios.activo }).from(propietarios).where(eq(propietarios.id, ownerId)).limit(1);
+  if (!owner) throw new Error("El propietario relacionado ya no existe");
+  if (!owner.activo) throw new Error("El propietario ya se encuentra inactivo");
+  const now = new Date();
+  await transaction.update(propietarios).set({ activo: false, updatedAt: now }).where(eq(propietarios.id, ownerId));
+  await transaction.update(propietarioUnidades).set({ activo: false, principal: false, updatedAt: now }).where(eq(propietarioUnidades.propietarioId, ownerId));
+  await transaction.update(vehiculos).set({ activo: false, updatedAt: now }).where(eq(vehiculos.propietarioId, ownerId));
+  await transaction.update(mascotas).set({ activo: false, updatedAt: now }).where(eq(mascotas.propietarioId, ownerId));
+}
+
+async function syncApartments(transaction: AppTransaction, actor: Actor, ownerId: string, apartments: z.infer<typeof apartmentSchema>[]) {
+  const now = new Date();
+  await transaction.update(propietarioUnidades).set({ activo: false, principal: false, updatedAt: now }).where(eq(propietarioUnidades.propietarioId, ownerId));
+  for (const [index, apartment] of uniqueApartments(apartments).entries()) {
+    const unit = await findOrCreateUnit(transaction, actor, apartment);
+    await transaction
+      .insert(propietarioUnidades)
+      .values({ conjuntoId: actor.conjuntoId!, propietarioId: ownerId, unidadId: unit.id, activo: true, principal: index === 0 })
+      .onConflictDoUpdate({
+        target: [propietarioUnidades.propietarioId, propietarioUnidades.unidadId],
+        set: { activo: true, principal: index === 0, updatedAt: now },
+      });
+  }
+}
+
+async function findOrCreateUnit(transaction: AppTransaction, actor: Actor, apartment: z.infer<typeof apartmentSchema>) {
+  const torre = apartment.torre.trim();
+  const codigo = apartment.codigo.trim().toUpperCase();
+  const lockKey = [actor.conjuntoId, torre.toLocaleLowerCase("es"), codigo.toLocaleLowerCase("es")].join(":");
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+
+  const findExisting = async () => {
+    const [existing] = await transaction
+      .select()
+      .from(unidades)
+      .where(and(
+        eq(unidades.conjuntoId, actor.conjuntoId!),
+        sql`lower(${unidades.torre}) = lower(${torre})`,
+        sql`lower(${unidades.codigo}) = lower(${codigo})`,
+      ))
+      .limit(1);
+    return existing;
+  };
+  const existing = await findExisting();
+  if (existing) {
+    if (!existing.activo) await transaction.update(unidades).set({ activo: true, updatedAt: new Date() }).where(eq(unidades.id, existing.id));
+    return existing;
+  }
+  const [created] = await transaction
+    .insert(unidades)
+    .values({ conjuntoId: actor.conjuntoId!, torre, codigo })
+    .onConflictDoNothing()
+    .returning();
+  const unit = created ?? await findExisting();
+  if (!unit) throw new Error("No fue posible registrar el apartamento");
+  return unit;
+}
+
+async function syncVehicles(transaction: AppTransaction, actor: Actor, ownerId: string, requestedVehicles: z.infer<typeof vehicleSchema>[]) {
+  const now = new Date();
+  await transaction.update(vehiculos).set({ activo: false, updatedAt: now }).where(eq(vehiculos.propietarioId, ownerId));
+  const unique = uniqueBy(requestedVehicles, (vehicle) => vehicle.placa.toUpperCase());
+  for (const vehicle of unique) {
+    const placa = vehicle.placa.toUpperCase();
+    const [existing] = await transaction
+      .select({ id: vehiculos.id, propietarioId: vehiculos.propietarioId })
+      .from(vehiculos)
+      .where(and(eq(vehiculos.conjuntoId, actor.conjuntoId!), sql`upper(${vehiculos.placa}) = ${placa}`))
+      .limit(1);
+    if (existing && existing.propietarioId !== ownerId) throw new Error(`La placa ${placa} ya pertenece a otro propietario`);
+    if (existing) {
+      await transaction.update(vehiculos).set({ tipo: vehicle.tipo, placa, activo: true, updatedAt: now }).where(eq(vehiculos.id, existing.id));
+    } else {
+      await transaction.insert(vehiculos).values({ conjuntoId: actor.conjuntoId!, propietarioId: ownerId, tipo: vehicle.tipo, placa });
+    }
+  }
+}
+
+async function replacePets(transaction: AppTransaction, actor: Actor, ownerId: string, requestedPets: z.infer<typeof petSchema>[]) {
+  const now = new Date();
+  await transaction.update(mascotas).set({ activo: false, updatedAt: now }).where(eq(mascotas.propietarioId, ownerId));
+  const unique = uniqueBy(requestedPets, (pet) => `${pet.nombre.toLocaleLowerCase("es")}:${pet.especie.toLocaleLowerCase("es")}`);
+  if (unique.length) {
+    await transaction.insert(mascotas).values(unique.map((pet) => ({
+      conjuntoId: actor.conjuntoId!,
+      propietarioId: ownerId,
+      nombre: pet.nombre,
+      especie: pet.especie,
+    })));
+  }
+}
+
+function uniqueApartments(apartments: z.infer<typeof apartmentSchema>[]) {
+  return uniqueBy(apartments, (apartment) => `${apartment.torre.toLocaleLowerCase("es")}:${apartment.codigo.toLocaleLowerCase("es")}`);
+}
+
+function uniqueBy<T>(items: T[], key: (item: T) => string) {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const value = key(item);
+    if (seen.has(value)) return false;
+    seen.add(value);
+    return true;
+  });
+}
+
+async function lockRequest(transaction: AppTransaction, requestId: string) {
+  await transaction.execute(sql`select id from solicitudes where id = ${requestId} for update`);
+}
+
+async function requestMetadata() {
+  const requestHeaders = await headers();
+  return {
+    direccionIp: (requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "").slice(0, 64) || null,
+    userAgent: requestHeaders.get("user-agent")?.slice(0, 1000) || null,
+  };
+}
+
+function requestPath(requestId: string) {
+  return `/panel/solicitudes/${requestId}`;
+}
+
+function revalidateDecisionPaths(requestId: string) {
+  revalidatePath(requestPath(requestId));
+  revalidatePath("/panel/solicitudes");
+  revalidatePath("/panel/propietarios");
+  revalidatePath("/panel");
+}
+
+function finish(path: string, type: "success" | "error", message: string): never {
+  redirect(`${path}?${new URLSearchParams({ type, message }).toString()}`);
+}
+
+function decisionError(error: unknown) {
+  if (error instanceof z.ZodError) return error.issues[0]?.message ?? "La información de la solicitud no es válida";
+  const databaseError = findDatabaseError(error);
+  if (databaseError?.code === "23505") {
+    if (databaseError.constraint?.includes("propietarios_documento")) return "Ya existe un propietario con ese documento";
+    if (databaseError.constraint?.includes("vehiculos_placa")) return "Una de las placas ya está registrada en el conjunto";
+    return "Ya existe un registro con esos datos";
+  }
+  if (databaseError?.code === "42501") return "No tienes permiso para procesar esta solicitud";
+  const allowed = new Set([
+    "La solicitud no existe",
+    "Este tipo de solicitud todavía no se puede aprobar",
+    "La solicitud ya fue procesada o todavía no está verificada",
+    "El correo de la solicitud todavía no está verificado",
+    "La solicitud no tiene un propietario relacionado",
+    "No fue posible crear el propietario",
+    "No fue posible registrar el apartamento",
+    "El propietario relacionado ya no existe",
+    "El propietario relacionado está inactivo",
+    "El propietario ya se encuentra inactivo",
+  ]);
+  if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
+  return "No fue posible procesar la solicitud. Intenta nuevamente";
+}
+
+function findDatabaseError(error: unknown) {
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+  while (typeof current === "object" && current && !visited.has(current)) {
+    visited.add(current);
+    const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string") return { code: candidate.code, constraint: typeof candidate.constraint === "string" ? candidate.constraint : undefined };
+    current = candidate.cause;
+  }
+  return null;
+}
