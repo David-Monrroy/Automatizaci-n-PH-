@@ -4,6 +4,7 @@ import {
   FileCheck2,
   History,
   Home,
+  Link2,
   Settings,
   Users,
   Wrench,
@@ -17,6 +18,7 @@ import { LogoutButton } from "./logout-button";
 const navigation = [
   { label: "Inicio", icon: Home, href: "/panel" },
   { label: "Solicitudes", icon: ClipboardList, href: "/panel/solicitudes" },
+  { label: "Formularios", icon: Link2, href: "/panel/formularios" },
   { label: "Propietarios", icon: Users, href: "/panel/propietarios" },
   { label: "Mantenimientos", icon: Wrench },
   { label: "Evidencias", icon: FileCheck2 },
