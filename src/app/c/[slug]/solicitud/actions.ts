@@ -44,11 +44,16 @@ const apartmentSchema = z.object({
 const vehicleSchema = z.object({
   placa: z.string().trim().min(2, "Escribe la placa del vehículo").max(20),
   tipo: z.enum(vehicleTypes),
+  marca: z.string().trim().max(80),
+  modelo: z.string().trim().max(80),
+  color: z.string().trim().max(60),
 });
 
 const petSchema = z.object({
   nombre: z.string().trim().min(1, "Escribe el nombre de la mascota").max(120),
   especie: z.string().trim().min(2, "Escribe el tipo de mascota").max(80),
+  raza: z.string().trim().max(120),
+  color: z.string().trim().max(80),
 });
 
 const verificationSchema = z.object({
@@ -89,22 +94,44 @@ function parseApartments(formData: FormData, required: boolean) {
   return apartments;
 }
 
-function parseVehicles(formData: FormData) {
+function parseVehicles(formData: FormData, allowEmpty = false) {
   if (field(formData, "tieneVehiculos") !== "SI") return [];
   const plates = repeated(formData, "vehiculoPlaca").map((value) => value.toUpperCase());
   const types = repeated(formData, "vehiculoTipo");
-  if (!plates.length || plates.length !== types.length) throw new Error("Completa la información de los vehículos");
+  const brands = repeated(formData, "vehiculoMarca");
+  const models = repeated(formData, "vehiculoModelo");
+  const colors = repeated(formData, "vehiculoColor");
+  if (allowEmpty && !plates.length && !types.length) return [];
+  if (!plates.length || plates.length !== types.length || plates.length !== brands.length || plates.length !== models.length || plates.length !== colors.length) {
+    throw new Error("Completa la información de los vehículos");
+  }
   if (plates.length > 10) throw new Error("Puedes registrar máximo 10 vehículos por solicitud");
-  return plates.map((placa, index) => vehicleSchema.parse({ placa, tipo: types[index] }));
+  return plates.map((placa, index) => vehicleSchema.parse({
+    placa,
+    tipo: types[index],
+    marca: brands[index],
+    modelo: models[index],
+    color: colors[index],
+  }));
 }
 
-function parsePets(formData: FormData) {
+function parsePets(formData: FormData, allowEmpty = false) {
   if (field(formData, "tieneMascotas") !== "SI") return [];
   const names = repeated(formData, "mascotaNombre");
   const species = repeated(formData, "mascotaEspecie");
-  if (!names.length || names.length !== species.length) throw new Error("Completa la información de las mascotas");
+  const breeds = repeated(formData, "mascotaRaza");
+  const colors = repeated(formData, "mascotaColor");
+  if (allowEmpty && !names.length && !species.length) return [];
+  if (!names.length || names.length !== species.length || names.length !== breeds.length || names.length !== colors.length) {
+    throw new Error("Completa la información de las mascotas");
+  }
   if (names.length > 10) throw new Error("Puedes registrar máximo 10 mascotas por solicitud");
-  return names.map((nombre, index) => petSchema.parse({ nombre, especie: species[index] }));
+  return names.map((nombre, index) => petSchema.parse({
+    nombre,
+    especie: species[index],
+    raza: breeds[index],
+    color: colors[index],
+  }));
 }
 
 async function requestMetadata() {
@@ -401,9 +428,10 @@ export async function verifyPublicRequestAction(slug: string, formData: FormData
       .update(solicitudVerificaciones)
       .set({ verificadoAt: verifiedAt, updatedAt: verifiedAt })
       .where(eq(solicitudVerificaciones.id, verification.id));
+    const readyStatus = request.operacion === "ACTUALIZACION" ? "PENDIENTE_VERIFICACION" : "PENDIENTE";
     await transaction
       .update(solicitudes)
-      .set({ estado: "PENDIENTE", correoVerificadoAt: verifiedAt, updatedAt: verifiedAt })
+      .set({ estado: readyStatus, correoVerificadoAt: verifiedAt, updatedAt: verifiedAt })
       .where(eq(solicitudes.id, request.id));
     await transaction.insert(auditoria).values({
       conjuntoId: tenant.id,
@@ -411,7 +439,7 @@ export async function verifyPublicRequestAction(slug: string, formData: FormData
       tipoRegistro: "SOLICITUD",
       registroId: request.id,
       solicitudId: request.id,
-      datosNuevos: { estado: "PENDIENTE", correoVerificado: true },
+      datosNuevos: { estado: readyStatus, correoVerificado: true },
     });
     return { request, tenant } as const;
   });
@@ -482,16 +510,18 @@ export async function completePublicUpdateAction(
     }
 
     const apartments = parseApartments(formData, false);
-    const vehicles = parseVehicles(formData);
-    const pets = parsePets(formData);
+    const updatesVehicles = field(formData, "tieneVehiculos") === "SI";
+    const updatesPets = field(formData, "tieneMascotas") === "SI";
+    const vehicles = parseVehicles(formData, true);
+    const pets = parsePets(formData, true);
     if (
       !values.nombrePropietario
       && !values.correoPropietario
       && !values.telefonoPropietario
       && !values.observaciones
       && !apartments.length
-      && !vehicles.length
-      && !pets.length
+      && !updatesVehicles
+      && !updatesPets
     ) {
       throw new Error("Indica al menos un dato que deseas actualizar");
     }
@@ -511,7 +541,7 @@ export async function completePublicUpdateAction(
         .where(and(
           eq(solicitudes.id, requestId),
           eq(solicitudes.operacion, "ACTUALIZACION"),
-          eq(solicitudes.estado, "PENDIENTE"),
+          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
           isNull(solicitudes.detalle),
         ))
         .limit(1);
@@ -539,15 +569,19 @@ export async function completePublicUpdateAction(
       const proposedData = Object.fromEntries(Object.entries({
         propietario: ownerProposal,
         apartamentos: apartments.length ? apartments : undefined,
-        vehiculos: vehicles.length ? vehicles : undefined,
-        mascotas: pets.length ? pets : undefined,
+        vehiculos: updatesVehicles ? vehicles : undefined,
+        mascotas: updatesPets ? pets : undefined,
       }).filter(([, value]) => value !== undefined));
       const completedAt = new Date();
 
       const [updated] = await transaction
         .update(solicitudes)
-        .set({ datosPropuestos: proposedData, detalle: values.detalle, updatedAt: completedAt })
-        .where(eq(solicitudes.id, request.id))
+        .set({ estado: "PENDIENTE", datosPropuestos: proposedData, detalle: values.detalle, updatedAt: completedAt })
+        .where(and(
+          eq(solicitudes.id, request.id),
+          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+          isNull(solicitudes.detalle),
+        ))
         .returning({ id: solicitudes.id, codigo: solicitudes.codigo });
       if (!updated) throw new Error("La actualización ya fue completada o no está disponible");
 

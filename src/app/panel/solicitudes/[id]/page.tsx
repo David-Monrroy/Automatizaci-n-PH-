@@ -43,8 +43,8 @@ type PageProps = {
 };
 
 type ApartmentInfo = { torre: string; codigo: string };
-type VehicleInfo = { placa: string; tipo: string };
-type PetInfo = { nombre: string; especie: string };
+type VehicleInfo = { placa: string; tipo: string; marca?: string | null; modelo?: string | null; color?: string | null };
+type PetInfo = { nombre: string; especie: string; raza?: string | null; color?: string | null };
 type OwnerProposal = {
   tipoDocumento?: string;
   numeroDocumento?: string;
@@ -69,6 +69,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const data = await withActorContext(actor, async (transaction) => {
     const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
     if (!request) return null;
+    if (request.estado === "PENDIENTE_VERIFICACION" || (request.operacion === "ACTUALIZACION" && !request.detalle)) return null;
 
     const [owner] = request.tipoInformacion === "PROPIETARIO" && request.registroObjetivoId
       ? await transaction.select().from(propietarios).where(eq(propietarios.id, request.registroObjetivoId)).limit(1)
@@ -86,11 +87,11 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
         eq(unidades.activo, true),
       ));
     const ownerVehicles = await transaction
-      .select({ placa: vehiculos.placa, tipo: vehiculos.tipo })
+      .select({ placa: vehiculos.placa, tipo: vehiculos.tipo, marca: vehiculos.marca, modelo: vehiculos.modelo, color: vehiculos.color })
       .from(vehiculos)
       .where(and(eq(vehiculos.propietarioId, owner.id), eq(vehiculos.activo, true)));
     const ownerPets = await transaction
-      .select({ nombre: mascotas.nombre, especie: mascotas.especie })
+      .select({ nombre: mascotas.nombre, especie: mascotas.especie, raza: mascotas.raza, color: mascotas.color })
       .from(mascotas)
       .where(and(eq(mascotas.propietarioId, owner.id), eq(mascotas.activo, true)));
 
@@ -398,13 +399,24 @@ function parseProposal(value: Record<string, unknown>): StructuredProposal {
       const row = record(item);
       const placa = stringValue(row.placa);
       const tipo = stringValue(row.tipo);
-      return placa && tipo ? { placa, tipo } : null;
+      return placa && tipo ? {
+        placa,
+        tipo,
+        marca: stringValue(row.marca),
+        modelo: stringValue(row.modelo),
+        color: stringValue(row.color),
+      } : null;
     }),
     mascotas: parseArray(value.mascotas, (item) => {
       const row = record(item);
       const nombre = stringValue(row.nombre);
       const especie = stringValue(row.especie);
-      return nombre && especie ? { nombre, especie } : null;
+      return nombre && especie ? {
+        nombre,
+        especie,
+        raza: stringValue(row.raza),
+        color: stringValue(row.color),
+      } : null;
     }),
   };
 }
@@ -444,7 +456,7 @@ function formatApartments(apartments: ApartmentInfo[]) {
 
 function formatVehicle(vehicle: VehicleInfo) {
   const labels: Record<string, string> = { AUTOMOVIL: "Automóvil", MOTO: "Moto", BICICLETA: "Bicicleta", OTRO: "Otro" };
-  return `${vehicle.placa} · ${labels[vehicle.tipo] ?? vehicle.tipo}`;
+  return [vehicle.placa, labels[vehicle.tipo] ?? vehicle.tipo, vehicle.marca, vehicle.modelo, vehicle.color].filter(Boolean).join(" · ");
 }
 
 function formatVehicles(vehicles: VehicleInfo[]) {
@@ -452,7 +464,7 @@ function formatVehicles(vehicles: VehicleInfo[]) {
 }
 
 function formatPet(pet: PetInfo) {
-  return `${pet.nombre} · ${pet.especie}`;
+  return [pet.nombre, pet.especie, pet.raza, pet.color].filter(Boolean).join(" · ");
 }
 
 function formatPets(pets: PetInfo[]) {

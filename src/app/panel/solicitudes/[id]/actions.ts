@@ -32,10 +32,15 @@ const apartmentSchema = z.object({
 const vehicleSchema = z.object({
   placa: z.string().trim().min(2, "La solicitud contiene una placa inválida").max(20),
   tipo: z.enum(vehicleTypes),
+  marca: z.string().trim().max(80).optional(),
+  modelo: z.string().trim().max(80).optional(),
+  color: z.string().trim().max(60).optional(),
 });
 const petSchema = z.object({
   nombre: z.string().trim().min(1, "La solicitud contiene una mascota sin nombre").max(120),
   especie: z.string().trim().min(2, "La solicitud contiene una mascota sin tipo").max(80),
+  raza: z.string().trim().max(120).optional(),
+  color: z.string().trim().max(80).optional(),
 });
 const newOwnerSchema = z.object({
   tipoDocumento: z.enum(documentTypes),
@@ -73,7 +78,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
     const id = requestIdSchema.parse(requestId);
     const adminNote = adminNoteSchema.parse(String(formData.get("observaciones") ?? ""));
 
-    await withActorContext(actor, async (transaction) => {
+    const ownerId = await withActorContext(actor, async (transaction) => {
       await lockRequest(transaction, id);
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
@@ -117,12 +122,14 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
         datosNuevos: { estado: "APROBADA", operacion: request.operacion, propietarioId: ownerId },
         ...requestMetadataValue,
       });
+      return ownerId;
     });
+
+    revalidateDecisionPaths(requestId, ownerId);
   } catch (error) {
     finish(path, "error", decisionError(error));
   }
 
-  revalidateDecisionPaths(requestId);
   finish(path, "success", "Solicitud aprobada y cambios aplicados correctamente");
 }
 
@@ -314,9 +321,25 @@ async function syncVehicles(transaction: AppTransaction, actor: Actor, ownerId: 
       .limit(1);
     if (existing && existing.propietarioId !== ownerId) throw new Error(`La placa ${placa} ya pertenece a otro propietario`);
     if (existing) {
-      await transaction.update(vehiculos).set({ tipo: vehicle.tipo, placa, activo: true, updatedAt: now }).where(eq(vehiculos.id, existing.id));
+      await transaction.update(vehiculos).set({
+        tipo: vehicle.tipo,
+        placa,
+        marca: vehicle.marca || null,
+        modelo: vehicle.modelo || null,
+        color: vehicle.color || null,
+        activo: true,
+        updatedAt: now,
+      }).where(eq(vehiculos.id, existing.id));
     } else {
-      await transaction.insert(vehiculos).values({ conjuntoId: actor.conjuntoId!, propietarioId: ownerId, tipo: vehicle.tipo, placa });
+      await transaction.insert(vehiculos).values({
+        conjuntoId: actor.conjuntoId!,
+        propietarioId: ownerId,
+        tipo: vehicle.tipo,
+        placa,
+        marca: vehicle.marca || null,
+        modelo: vehicle.modelo || null,
+        color: vehicle.color || null,
+      });
     }
   }
 }
@@ -331,6 +354,8 @@ async function replacePets(transaction: AppTransaction, actor: Actor, ownerId: s
       propietarioId: ownerId,
       nombre: pet.nombre,
       especie: pet.especie,
+      raza: pet.raza || null,
+      color: pet.color || null,
     })));
   }
 }
@@ -365,10 +390,11 @@ function requestPath(requestId: string) {
   return `/panel/solicitudes/${requestId}`;
 }
 
-function revalidateDecisionPaths(requestId: string) {
+function revalidateDecisionPaths(requestId: string, ownerId?: string) {
   revalidatePath(requestPath(requestId));
   revalidatePath("/panel/solicitudes");
   revalidatePath("/panel/propietarios");
+  if (ownerId) revalidatePath(`/panel/propietarios/${ownerId}`);
   revalidatePath("/panel");
 }
 

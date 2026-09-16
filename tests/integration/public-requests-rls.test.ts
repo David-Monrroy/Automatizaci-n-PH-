@@ -16,6 +16,12 @@ const ids = {
   requestB: randomUUID(),
   verificationA: randomUUID(),
   verificationB: randomUUID(),
+  ownerA: randomUUID(),
+  ownerOther: randomUUID(),
+  vehicleA: randomUUID(),
+  vehicleOther: randomUUID(),
+  petA: randomUUID(),
+  petOther: randomUUID(),
 };
 const slugA = `public-a-${ids.tenantA}`;
 
@@ -50,13 +56,31 @@ describe("flujo público de solicitudes", () => {
     );
     await pool.query("insert into usuario_conjuntos (user_id, conjunto_id) values ($1, $2)", [ids.adminA, ids.tenantA]);
     await pool.query(
+      `insert into propietarios (id, conjunto_id, tipo_documento, numero_documento, nombre, correo)
+       values ($1, $2, 'CC', 'PUBLIC-A', 'Propietario A', 'owner-a@test.local'),
+              ($3, $2, 'CC', 'PUBLIC-OTHER', 'Propietario oculto', 'owner-other@test.local')`,
+      [ids.ownerA, ids.tenantA, ids.ownerOther],
+    );
+    await pool.query(
+      `insert into vehiculos (id, conjunto_id, propietario_id, tipo, placa)
+       values ($1, $2, $3, 'AUTOMOVIL', 'PUBLICA1'),
+              ($4, $2, $5, 'MOTO', 'OCULTA1')`,
+      [ids.vehicleA, ids.tenantA, ids.ownerA, ids.vehicleOther, ids.ownerOther],
+    );
+    await pool.query(
+      `insert into mascotas (id, conjunto_id, propietario_id, nombre, especie)
+       values ($1, $2, $3, 'Visible', 'Perro'),
+              ($4, $2, $5, 'Oculta', 'Gato')`,
+      [ids.petA, ids.tenantA, ids.ownerA, ids.petOther, ids.ownerOther],
+    );
+    await pool.query(
       `insert into solicitudes
-        (id, conjunto_id, codigo, operacion, tipo_informacion, estado, solicitante_nombre, solicitante_correo, correo_verificado_at)
+        (id, conjunto_id, codigo, operacion, tipo_informacion, estado, solicitante_nombre, solicitante_correo, correo_verificado_at, registro_objetivo_id)
        values
-        ($1, $2, 'SOL-PUBLIC-A', 'NUEVA', 'PROPIETARIO', 'PENDIENTE_VERIFICACION', 'A', 'a@test.local', null),
-        ($3, $2, 'SOL-PENDING-A', 'NUEVA', 'PROPIETARIO', 'PENDIENTE', 'A2', 'a2@test.local', now()),
-        ($4, $5, 'SOL-PUBLIC-B', 'NUEVA', 'PROPIETARIO', 'PENDIENTE_VERIFICACION', 'B', 'b@test.local', null)`,
-      [ids.requestA, ids.tenantA, ids.requestAPending, ids.requestB, ids.tenantB],
+        ($1, $2, 'SOL-PUBLIC-A', 'ACTUALIZACION', 'PROPIETARIO', 'PENDIENTE_VERIFICACION', 'A', 'a@test.local', null, $3),
+        ($4, $2, 'SOL-PENDING-A', 'NUEVA', 'PROPIETARIO', 'PENDIENTE', 'A2', 'a2@test.local', now(), null),
+        ($5, $6, 'SOL-PUBLIC-B', 'NUEVA', 'PROPIETARIO', 'PENDIENTE_VERIFICACION', 'B', 'b@test.local', null, null)`,
+      [ids.requestA, ids.tenantA, ids.ownerA, ids.requestAPending, ids.requestB, ids.tenantB],
     );
     await pool.query(
       `insert into solicitud_verificaciones
@@ -71,6 +95,9 @@ describe("flujo público de solicitudes", () => {
     await pool.query("delete from auditoria where solicitud_id = any($1::uuid[])", [[ids.requestA, ids.requestAPending, ids.requestB]]);
     await pool.query("delete from solicitud_verificaciones where id = any($1::uuid[])", [[ids.verificationA, ids.verificationB]]);
     await pool.query("delete from solicitudes where id = any($1::uuid[])", [[ids.requestA, ids.requestAPending, ids.requestB]]);
+    await pool.query("delete from vehiculos where id = any($1::uuid[])", [[ids.vehicleA, ids.vehicleOther]]);
+    await pool.query("delete from mascotas where id = any($1::uuid[])", [[ids.petA, ids.petOther]]);
+    await pool.query("delete from propietarios where id = any($1::uuid[])", [[ids.ownerA, ids.ownerOther]]);
     await pool.query("delete from solicitud_contadores where conjunto_id = any($1::uuid[])", [[ids.tenantA, ids.tenantB]]);
     await pool.query("delete from usuario_conjuntos where user_id = $1", [ids.adminA]);
     await pool.query("delete from perfiles where user_id = $1", [ids.adminA]);
@@ -133,13 +160,17 @@ describe("flujo público de solicitudes", () => {
     try {
       await beginPublic(client, slugA);
       await client.query("select set_config('app.current_request_id', $1, true)", [ids.requestA]);
-      const updated = await client.query(
-        "update solicitudes set estado = 'PENDIENTE', correo_verificado_at = now() where id = $1",
+      const verified = await client.query(
+        "update solicitudes set estado = 'PENDIENTE_VERIFICACION', correo_verificado_at = now() where id = $1",
         [ids.requestA],
       );
-      expect(updated.rowCount).toBe(1);
+      expect(verified.rowCount).toBe(1);
+      const relatedVehicles = await client.query<{ id: string }>("select id from vehiculos order by id");
+      const relatedPets = await client.query<{ id: string }>("select id from mascotas order by id");
+      expect(relatedVehicles.rows).toEqual([{ id: ids.vehicleA }]);
+      expect(relatedPets.rows).toEqual([{ id: ids.petA }]);
       const completed = await client.query(
-        "update solicitudes set detalle = 'Actualización completada' where id = $1",
+        "update solicitudes set estado = 'PENDIENTE', detalle = 'Actualización completada' where id = $1",
         [ids.requestA],
       );
       expect(completed.rowCount).toBe(1);

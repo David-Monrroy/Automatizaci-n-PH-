@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNotNull, ne, or } from "drizzle-orm";
 import { ChevronRight, ClipboardList, Search } from "lucide-react";
 import Link from "next/link";
 
@@ -11,7 +11,6 @@ import {
   REQUEST_STATUS_LABELS,
   requestStatusClass,
   type RequestInformationType,
-  type RequestStatus,
 } from "@/lib/request-labels";
 import { requireTenantAdmin } from "@/lib/tenant";
 
@@ -19,23 +18,32 @@ type PageProps = {
   searchParams: Promise<{ buscar?: string; estado?: string; tipo?: string }>;
 };
 
+const VISIBLE_REQUEST_STATUSES = ["PENDIENTE", "APROBADA", "RECHAZADA"] as const;
+type VisibleRequestStatus = (typeof VISIBLE_REQUEST_STATUSES)[number];
+
 export default async function SolicitudesPage({ searchParams }: PageProps) {
   const actor = await requireTenantAdmin();
   const params = await searchParams;
   const buscar = params.buscar?.trim() ?? "";
   const estado = isStatus(params.estado) ? params.estado : undefined;
   const tipo = isInformationType(params.tipo) ? params.tipo : undefined;
+  const completedRequest = and(
+    ne(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+    or(ne(solicitudes.operacion, "ACTUALIZACION"), isNotNull(solicitudes.detalle)),
+  );
 
   const data = await withActorContext(actor, async (transaction) => {
     const summary = await transaction
       .select({ estado: solicitudes.estado, total: count() })
       .from(solicitudes)
+      .where(completedRequest)
       .groupBy(solicitudes.estado);
     const list = await transaction
       .select()
       .from(solicitudes)
       .where(
         and(
+          completedRequest,
           estado ? eq(solicitudes.estado, estado) : undefined,
           tipo ? eq(solicitudes.tipoInformacion, tipo) : undefined,
           buscar
@@ -67,14 +75,14 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
         </div>
 
         <section className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {Object.entries(REQUEST_STATUS_LABELS).map(([key, label]) => (
+          {VISIBLE_REQUEST_STATUSES.map((key) => (
             <Link
               className={`rounded-2xl border p-4 transition hover:border-teal-300 ${estado === key ? "border-teal-400 bg-teal-50/50" : "border-[var(--line)] bg-white"}`}
               href={`/panel/solicitudes?estado=${key}`}
               key={key}
             >
-              <p className="text-xs font-medium text-[var(--muted)]">{label}</p>
-              <p className="mt-2 text-2xl font-semibold">{totals.get(key as RequestStatus) ?? 0}</p>
+              <p className="text-xs font-medium text-[var(--muted)]">{REQUEST_STATUS_LABELS[key]}</p>
+              <p className="mt-2 text-2xl font-semibold">{totals.get(key) ?? 0}</p>
             </Link>
           ))}
         </section>
@@ -89,7 +97,7 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
             <span className="sr-only">Filtrar por estado</span>
             <select className="h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm" defaultValue={estado ?? ""} name="estado">
               <option value="">Todos los estados</option>
-              {Object.entries(REQUEST_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {VISIBLE_REQUEST_STATUSES.map((key) => <option key={key} value={key}>{REQUEST_STATUS_LABELS[key]}</option>)}
             </select>
           </label>
           <label>
@@ -149,8 +157,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
   );
 }
 
-function isStatus(value: string | undefined): value is RequestStatus {
-  return Boolean(value && value in REQUEST_STATUS_LABELS);
+function isStatus(value: string | undefined): value is VisibleRequestStatus {
+  return VISIBLE_REQUEST_STATUSES.some((status) => status === value);
 }
 
 function isInformationType(value: string | undefined): value is RequestInformationType {

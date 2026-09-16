@@ -84,6 +84,9 @@ export function OwnerRequestFields({ initialOperation = "NUEVA" }: { initialOper
                   <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" key={id}>
                     <Field label={`Placa vehículo ${index + 1}`} name="vehiculoPlaca" required />
                     <Select label={`Tipo vehículo ${index + 1}`} name="vehiculoTipo" options={VEHICLE_OPTIONS} />
+                    <input name="vehiculoMarca" type="hidden" value="" />
+                    <input name="vehiculoModelo" type="hidden" value="" />
+                    <input name="vehiculoColor" type="hidden" value="" />
                     <RemoveButton hidden={index === 0} label="Quitar vehículo" onClick={() => setVehicleRows((rows) => rows.filter((row) => row !== id))} />
                   </div>
                 )}
@@ -102,6 +105,8 @@ export function OwnerRequestFields({ initialOperation = "NUEVA" }: { initialOper
                   <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" key={id}>
                     <Field label={`Nombre mascota ${index + 1}`} name="mascotaNombre" required />
                     <Field label={`Tipo mascota ${index + 1}`} name="mascotaEspecie" placeholder="Perro, gato…" required />
+                    <input name="mascotaRaza" type="hidden" value="" />
+                    <input name="mascotaColor" type="hidden" value="" />
                     <RemoveButton hidden={index === 0} label="Quitar mascota" onClick={() => setPetRows((rows) => rows.filter((row) => row !== id))} />
                   </div>
                 )}

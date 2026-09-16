@@ -1,3 +1,4 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { CheckCircle2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -6,7 +7,8 @@ import { OwnerUpdateFields } from "@/components/public/owner-update-fields";
 import { PublicRequestForm } from "@/components/public/public-request-form";
 import { PublicShell } from "@/components/public/public-shell";
 import { Notice } from "@/components/superadmin/notice";
-import { getPublicTenant, PublicTenantNotFoundError } from "@/db/public-context";
+import { withPublicContext, PublicTenantNotFoundError } from "@/db/public-context";
+import { mascotas, solicitudes, vehiculos } from "@/db/schema";
 import { validCompletionToken } from "@/lib/public-request-security";
 import { completePublicUpdateAction } from "../actions";
 
@@ -28,17 +30,66 @@ export default async function CompleteUpdatePage({ params, searchParams }: PageP
     notFound();
   }
 
-  let tenant;
+  let data;
   try {
-    tenant = await getPublicTenant(slug);
+    data = await withPublicContext(slug, async (transaction, tenant) => {
+      await transaction.execute(sql`select set_config('app.current_request_id', ${query.id!}, true)`);
+      const [request] = await transaction
+        .select({ ownerId: solicitudes.registroObjetivoId })
+        .from(solicitudes)
+        .where(and(
+          eq(solicitudes.id, query.id!),
+          eq(solicitudes.operacion, "ACTUALIZACION"),
+          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+          isNull(solicitudes.detalle),
+        ))
+        .limit(1);
+      if (!request?.ownerId) return null;
+
+      const currentVehicles = await transaction
+        .select({
+          placa: vehiculos.placa,
+          tipo: vehiculos.tipo,
+          marca: vehiculos.marca,
+          modelo: vehiculos.modelo,
+          color: vehiculos.color,
+        })
+        .from(vehiculos)
+        .where(and(eq(vehiculos.propietarioId, request.ownerId), eq(vehiculos.activo, true)));
+      const currentPets = await transaction
+        .select({
+          nombre: mascotas.nombre,
+          especie: mascotas.especie,
+          raza: mascotas.raza,
+          color: mascotas.color,
+        })
+        .from(mascotas)
+        .where(and(eq(mascotas.propietarioId, request.ownerId), eq(mascotas.activo, true)));
+
+      return {
+        tenant,
+        vehicles: currentVehicles.map((vehicle) => ({
+          ...vehicle,
+          marca: vehicle.marca ?? "",
+          modelo: vehicle.modelo ?? "",
+          color: vehicle.color ?? "",
+        })),
+        pets: currentPets.map((pet) => ({
+          ...pet,
+          raza: pet.raza ?? "",
+          color: pet.color ?? "",
+        })),
+      };
+    });
   } catch (error) {
     if (error instanceof PublicTenantNotFoundError) notFound();
     throw error;
   }
+  if (!data) notFound();
   const action = completePublicUpdateAction.bind(null, slug, query.id, query.token);
 
   return (
-    <PublicShell tenantName={tenant.nombre}>
+    <PublicShell tenantName={data.tenant.nombre}>
       <div className="mb-7 rounded-3xl border border-emerald-200 bg-emerald-50 p-6 sm:p-8">
         <CheckCircle2 className="size-8 text-emerald-700" />
         <p className="mt-4 text-sm font-semibold text-emerald-800">{query.solicitud} · Correo verificado</p>
@@ -48,7 +99,7 @@ export default async function CompleteUpdatePage({ params, searchParams }: PageP
       <Notice message={query.message} type={query.type} />
       <PublicRequestForm action={action}>
         <input name="solicitud" type="hidden" value={query.solicitud} />
-        <OwnerUpdateFields />
+        <OwnerUpdateFields initialPets={data.pets} initialVehicles={data.vehicles} />
       </PublicRequestForm>
     </PublicShell>
   );
