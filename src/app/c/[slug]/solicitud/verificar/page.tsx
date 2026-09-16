@@ -2,6 +2,7 @@ import { KeyRound, MailCheck } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { SubmitButton } from "@/components/forms/submit-button";
+import { PublicRequestForm } from "@/components/public/public-request-form";
 import { PublicShell } from "@/components/public/public-shell";
 import { Notice } from "@/components/superadmin/notice";
 import { getPublicTenant, PublicTenantNotFoundError } from "@/db/public-context";
@@ -49,13 +50,15 @@ export default async function VerifyRequestPage({ params, searchParams }: PagePr
         ) : null}
         <div className="mt-5"><Notice message={query.message} type={query.type} /></div>
 
-        <form action={action} className="mt-6 space-y-5">
-          <input name="solicitudId" type="hidden" value={query.id} />
-          <input name="correo" type="hidden" value={query.correo ?? ""} />
-          <input name="solicitud" type="hidden" value={query.solicitud} />
-          <label className="block space-y-2 text-sm font-medium"><span>Código de verificación</span><div className="flex h-14 items-center gap-3 rounded-xl border border-[var(--line)] px-4 focus-within:border-[var(--primary)] focus-within:ring-3 focus-within:ring-teal-100"><KeyRound className="size-4 text-[var(--muted)]" /><input autoComplete="one-time-code" className="min-w-0 flex-1 bg-transparent font-mono text-xl tracking-[0.25em] outline-none" inputMode="numeric" maxLength={6} name="codigo" pattern="[0-9]{6}" placeholder="000000" required /></div></label>
-          <SubmitButton>Confirmar solicitud</SubmitButton>
-        </form>
+        <div className="mt-6">
+          <PublicRequestForm action={action}>
+            <input name="solicitudId" type="hidden" value={query.id} />
+            <input name="correo" type="hidden" value={query.correo ?? ""} />
+            <input name="solicitud" type="hidden" value={query.solicitud} />
+            <label className="block space-y-2 text-sm font-medium"><span>Código de verificación</span><div className="flex h-14 items-center gap-3 rounded-xl border border-[var(--line)] px-4 focus-within:border-[var(--primary)] focus-within:ring-3 focus-within:ring-teal-100"><KeyRound className="size-4 text-[var(--muted)]" /><input autoComplete="one-time-code" className="min-w-0 flex-1 bg-transparent font-mono text-xl tracking-[0.25em] outline-none" inputMode="numeric" maxLength={6} name="codigo" pattern="[0-9]{6}" placeholder="000000" required /></div></label>
+            <SubmitButton>Confirmar solicitud</SubmitButton>
+          </PublicRequestForm>
+        </div>
       </div>
     </PublicShell>
   );

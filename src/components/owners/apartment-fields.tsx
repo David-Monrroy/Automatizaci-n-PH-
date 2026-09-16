@@ -3,7 +3,7 @@
 import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 
-export function ApartmentFields() {
+export function ApartmentFields({ required = true }: { required?: boolean }) {
   const [rows, setRows] = useState([0]);
   const [nextId, setNextId] = useState(1);
 
@@ -48,13 +48,13 @@ export function ApartmentFields() {
               />
             </label>
             <label className="space-y-2 text-sm font-medium">
-              <span>Número o apartamento</span>
+              <span>Número o apartamento{required ? "" : " (opcional)"}</span>
               <input
                 className="h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100"
                 maxLength={40}
                 name="apartamentoCodigo"
                 placeholder="Ej. 101"
-                required
+                required={required}
               />
             </label>
             <div className="flex items-end">

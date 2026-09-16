@@ -128,7 +128,7 @@ describe("flujo público de solicitudes", () => {
     }
   });
 
-  it("permite confirmar la solicitud sin exponer solicitudes ya pendientes", async () => {
+  it("permite confirmar y completar únicamente la solicitud pública autorizada", async () => {
     const client = await pool.connect();
     try {
       await beginPublic(client, slugA);
@@ -138,6 +138,11 @@ describe("flujo público de solicitudes", () => {
         [ids.requestA],
       );
       expect(updated.rowCount).toBe(1);
+      const completed = await client.query(
+        "update solicitudes set detalle = 'Actualización completada' where id = $1",
+        [ids.requestA],
+      );
+      expect(completed.rowCount).toBe(1);
       const inaccessible = await client.query(
         "update solicitudes set detalle = 'Ilegal' where id = $1",
         [ids.requestAPending],
