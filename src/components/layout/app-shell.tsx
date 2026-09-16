@@ -1,4 +1,5 @@
 import {
+  BriefcaseBusiness,
   Building2,
   ClipboardList,
   FileCheck2,
@@ -20,6 +21,7 @@ const navigation = [
   { label: "Solicitudes", icon: ClipboardList, href: "/panel/solicitudes" },
   { label: "Formularios", icon: Link2, href: "/panel/formularios" },
   { label: "Propietarios", icon: Users, href: "/panel/propietarios" },
+  { label: "Proveedores", icon: BriefcaseBusiness, href: "/panel/proveedores" },
   { label: "Mantenimientos", icon: Wrench },
   { label: "Evidencias", icon: FileCheck2 },
   { label: "Historial", icon: History },

@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -293,6 +294,48 @@ export const mascotas = pgTable(
     index("mascotas_conjunto_idx").on(table.conjuntoId),
   ],
 );
+
+export const proveedores = pgTable(
+  "proveedores",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id")
+      .notNull()
+      .references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    nombre: varchar("nombre", { length: 180 }).notNull(),
+    servicio: varchar("servicio", { length: 180 }).notNull(),
+    nombreContacto: varchar("nombre_contacto", { length: 180 }),
+    cargoContacto: varchar("cargo_contacto", { length: 120 }),
+    correo: varchar("correo", { length: 320 }),
+    telefono: varchar("telefono", { length: 40 }),
+    frecuencia: varchar("frecuencia", { length: 80 }),
+    requiereContrato: boolean("requiere_contrato").default(false).notNull(),
+    fechaInicioContrato: date("fecha_inicio_contrato"),
+    fechaFinContrato: date("fecha_fin_contrato"),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("proveedores_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("proveedores_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    index("proveedores_conjunto_nombre_idx").on(table.conjuntoId, table.nombre),
+    index("proveedores_conjunto_servicio_idx").on(table.conjuntoId, table.servicio),
+    check(
+      "proveedores_fechas_contrato_check",
+      sql`${table.fechaFinContrato} is null or ${table.fechaInicioContrato} is null or ${table.fechaFinContrato} >= ${table.fechaInicioContrato}`,
+    ),
+  ],
+);
+
+export const proveedorContadores = pgTable("proveedor_contadores", {
+  conjuntoId: uuid("conjunto_id")
+    .primaryKey()
+    .references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const solicitudes = pgTable(
   "solicitudes",

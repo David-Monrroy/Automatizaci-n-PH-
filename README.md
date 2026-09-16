@@ -7,9 +7,10 @@ Aplicación web para un único cliente que administra varios conjuntos residenci
 - Fase 0: arquitectura y decisiones documentadas.
 - Fase 1: completada; incluye autenticación, panel operativo del superadministrador, conjuntos,
   administradores, asignaciones, unidades, auditoría y aislamiento por conjunto.
-- Fase 2: iniciada; el módulo interno de propietarios, vehículos y mascotas, la bandeja de
-  solicitudes y el formulario público de propietarios con verificación por correo están disponibles.
-  La aprobación y el rechazo transaccionales corresponden al siguiente bloque.
+- Fase 2: completada; incluye propietarios, apartamentos, vehículos, mascotas, solicitudes públicas,
+  verificación por correo, aprobación, rechazo y auditoría.
+- Fase 3: iniciada; el módulo de proveedores ya incluye creación, búsqueda, edición,
+  activación/inactivación, contratos, códigos consecutivos y aislamiento por conjunto.
 - GitHub y Railway: pendientes hasta contar con las cuentas y los proyectos remotos.
 
 ## Requisitos locales

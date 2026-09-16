@@ -18,17 +18,18 @@ operaciones sensibles revocan sesiones cuando corresponde y quedan registradas e
 
 Propietarios, relación con unidades, vehículos, mascotas, formulario público de solicitudes, aprobación transaccional y auditoría.
 
-**Estado:** iniciada. El bloque interno de propietarios, relaciones con unidades, vehículos y mascotas
-está implementado. Los apartamentos se escriben al registrar al propietario y se crean o reutilizan
-automáticamente dentro del conjunto. La bandeja interna de solicitudes y su aislamiento por conjunto
-están implementados. El formulario público por conjunto registra nuevas solicitudes, actualizaciones
-y eliminaciones de propietarios con apartamentos, vehículos y mascotas en un solo envío. La
-verificación por correo, el límite por IP y los intentos máximos también están implementados. El
-siguiente bloque corresponde a la aprobación y el rechazo transaccionales.
+**Estado:** completada. Incluye el bloque interno de propietarios, relaciones con unidades, vehículos
+y mascotas; formularios públicos por conjunto; verificación por correo; bandeja administrativa;
+aprobación y rechazo transaccionales; actualización integral de los datos e historial de auditoría.
 
 ## Fase 3 — Operación complementaria
 
 Empleados autorizados, operadores turísticos y proveedores.
+
+**Estado:** iniciada. El módulo interno de proveedores permite crear, buscar, editar, activar e
+inactivar registros, administrar datos de contacto y contrato, generar códigos consecutivos por
+conjunto y conservar auditoría. PostgreSQL aplica aislamiento RLS entre conjuntos. Los siguientes
+bloques son empleados autorizados, operadores turísticos y su integración con solicitudes públicas.
 
 ## Fase 4 — Mantenimientos
 

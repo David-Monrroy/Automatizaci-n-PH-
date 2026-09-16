@@ -1,10 +1,10 @@
 import { and, count, eq, isNotNull } from "drizzle-orm";
-import { Building, ClipboardClock, ShieldCheck, Users } from "lucide-react";
+import { BriefcaseBusiness, Building, ClipboardClock, Users } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { withActorContext } from "@/db/context";
-import { propietarios, solicitudes, unidades } from "@/db/schema";
+import { propietarios, proveedores, solicitudes, unidades } from "@/db/schema";
 import { requireActor } from "@/lib/current-actor";
 
 export default async function PanelPage() {
@@ -30,10 +30,15 @@ export default async function PanelPage() {
         eq(solicitudes.estado, "PENDIENTE"),
         isNotNull(solicitudes.enviadaAt),
       ));
+    const [providerSummary] = await transaction
+      .select({ total: count() })
+      .from(proveedores)
+      .where(eq(proveedores.activo, true));
     return {
       units: unitSummary?.total ?? 0,
       owners: ownerSummary?.total ?? 0,
       requests: requestSummary?.total ?? 0,
+      providers: providerSummary?.total ?? 0,
     };
   });
 
@@ -41,7 +46,7 @@ export default async function PanelPage() {
     { label: "Unidades registradas", value: summary.units, icon: Building },
     { label: "Propietarios activos", value: summary.owners, icon: Users },
     { label: "Solicitudes pendientes", value: summary.requests, icon: ClipboardClock },
-    { label: "Evidencias pendientes", value: "—", icon: ShieldCheck },
+    { label: "Proveedores activos", value: summary.providers, icon: BriefcaseBusiness },
   ];
 
   return (
