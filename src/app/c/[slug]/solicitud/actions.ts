@@ -198,7 +198,7 @@ export async function createPublicRequestAction(slug: string, formData: FormData
     if (values.operacion === "NUEVA" && !values.correoPropietario) {
       throw new Error("Escribe un correo válido para el propietario");
     }
-    if (values.operacion !== "ACTUALIZACION" && values.detalle.length < 10) {
+    if (values.operacion === "ELIMINACION" && values.detalle.length < 10) {
       throw new Error("Explica la solicitud en al menos 10 caracteres");
     }
 

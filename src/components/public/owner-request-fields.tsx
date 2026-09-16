@@ -117,8 +117,8 @@ export function OwnerRequestFields({ initialOperation = "NUEVA" }: { initialOper
           <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Al verificar el código enviado al correo registrado podrás ingresar la nueva información.</p>
         ) : (
           <label className="mt-4 block space-y-2 text-sm font-medium">
-            <span>{operation === "ELIMINACION" ? "Explica el motivo de la solicitud" : "Explica brevemente qué necesitas"}</span>
-            <textarea className="min-h-32 w-full rounded-xl border border-[var(--line)] p-3 outline-none invalid:border-red-300 focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" maxLength={3000} minLength={10} name="detalle" required />
+            <span>{operation === "ELIMINACION" ? "Explica el motivo de la solicitud" : "Detalle adicional (opcional)"}</span>
+            <textarea className="min-h-32 w-full rounded-xl border border-[var(--line)] p-3 outline-none invalid:border-red-300 focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" maxLength={3000} minLength={10} name="detalle" placeholder={isNew ? "Puedes agregar una aclaración si lo necesitas" : undefined} required={operation === "ELIMINACION"} />
           </label>
         )}
         <label className="mt-4 flex items-start gap-3 text-sm text-[var(--muted)]"><input className="mt-1" name="consentimiento" required type="checkbox" /><span>Confirmo que la información suministrada es correcta y autorizo su validación para gestionar esta solicitud.</span></label>
