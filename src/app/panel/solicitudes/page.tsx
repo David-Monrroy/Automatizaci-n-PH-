@@ -3,6 +3,7 @@ import { ChevronRight, ClipboardList, Search } from "lucide-react";
 import Link from "next/link";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
 import { solicitudes } from "@/db/schema";
 import {
@@ -15,7 +16,7 @@ import {
 import { requireTenantAdmin } from "@/lib/tenant";
 
 type PageProps = {
-  searchParams: Promise<{ buscar?: string; estado?: string; tipo?: string }>;
+  searchParams: Promise<{ buscar?: string; estado?: string; tipo?: string; type?: string; message?: string }>;
 };
 
 const VISIBLE_REQUEST_STATUSES = ["PENDIENTE", "APROBADA", "RECHAZADA"] as const;
@@ -73,8 +74,9 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
             Revisa la información enviada a {actor.conjuntoNombre} y consulta su estado.
           </p>
         </div>
+        <div className="mt-6"><Notice message={params.message} type={params.type} /></div>
 
-        <section className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {VISIBLE_REQUEST_STATUSES.map((key) => (
             <Link
               className={`rounded-2xl border p-4 transition hover:border-teal-300 ${estado === key ? "border-teal-400 bg-teal-50/50" : "border-[var(--line)] bg-white"}`}

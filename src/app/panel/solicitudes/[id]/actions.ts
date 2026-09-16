@@ -131,7 +131,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
     finish(path, "error", decisionError(error));
   }
 
-  finish(path, "success", "Solicitud aprobada y cambios aplicados correctamente");
+  finish("/panel/solicitudes", "success", "Solicitud aprobada y cambios aplicados correctamente");
 }
 
 export async function rejectOwnerRequestAction(requestId: string, formData: FormData): Promise<void> {
@@ -178,7 +178,7 @@ export async function rejectOwnerRequestAction(requestId: string, formData: Form
   }
 
   revalidateDecisionPaths(requestId);
-  finish(path, "success", "Solicitud rechazada correctamente");
+  finish("/panel/solicitudes", "success", "Solicitud rechazada correctamente");
 }
 
 async function applyNewOwner(transaction: AppTransaction, actor: Actor, rawData: Record<string, unknown>, requestId: string) {
