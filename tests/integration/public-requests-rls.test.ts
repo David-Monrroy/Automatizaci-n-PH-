@@ -169,8 +169,17 @@ describe("flujo público de solicitudes", () => {
       const relatedPets = await client.query<{ id: string }>("select id from mascotas order by id");
       expect(relatedVehicles.rows).toEqual([{ id: ids.vehicleA }]);
       expect(relatedPets.rows).toEqual([{ id: ids.petA }]);
+      const legacyState = await client.query(
+        "update solicitudes set estado = 'PENDIENTE' where id = $1",
+        [ids.requestA],
+      );
+      expect(legacyState.rowCount).toBe(1);
+      const legacyVehicles = await client.query<{ id: string }>("select id from vehiculos order by id");
+      const legacyPets = await client.query<{ id: string }>("select id from mascotas order by id");
+      expect(legacyVehicles.rows).toEqual([{ id: ids.vehicleA }]);
+      expect(legacyPets.rows).toEqual([{ id: ids.petA }]);
       const completed = await client.query(
-        "update solicitudes set estado = 'PENDIENTE', detalle = 'Actualización completada' where id = $1",
+        "update solicitudes set detalle = 'Actualización completada' where id = $1",
         [ids.requestA],
       );
       expect(completed.rowCount).toBe(1);

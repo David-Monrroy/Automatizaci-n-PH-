@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { CheckCircle2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -40,7 +40,7 @@ export default async function CompleteUpdatePage({ params, searchParams }: PageP
         .where(and(
           eq(solicitudes.id, query.id!),
           eq(solicitudes.operacion, "ACTUALIZACION"),
-          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+          inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
           isNull(solicitudes.detalle),
         ))
         .limit(1);

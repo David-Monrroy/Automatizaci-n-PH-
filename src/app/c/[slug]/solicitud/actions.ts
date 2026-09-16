@@ -2,7 +2,7 @@
 
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
-import { and, count, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -541,7 +541,7 @@ export async function completePublicUpdateAction(
         .where(and(
           eq(solicitudes.id, requestId),
           eq(solicitudes.operacion, "ACTUALIZACION"),
-          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+          inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
           isNull(solicitudes.detalle),
         ))
         .limit(1);
@@ -579,7 +579,7 @@ export async function completePublicUpdateAction(
         .set({ estado: "PENDIENTE", datosPropuestos: proposedData, detalle: values.detalle, updatedAt: completedAt })
         .where(and(
           eq(solicitudes.id, request.id),
-          eq(solicitudes.estado, "PENDIENTE_VERIFICACION"),
+          inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
           isNull(solicitudes.detalle),
         ))
         .returning({ id: solicitudes.id, codigo: solicitudes.codigo });
