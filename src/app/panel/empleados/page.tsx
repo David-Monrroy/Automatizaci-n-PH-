@@ -137,14 +137,14 @@ export default async function EmployeesPage({ searchParams }: PageProps) {
           {list.length ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1120px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-600"><tr><Th>Empleado</Th><Th>Documento</Th><Th>Propietario</Th><Th>Apartamento</Th><Th>Labor y horario</Th><Th>Vigencia</Th><Th>Estado</Th><Th><span className="sr-only">Acciones</span></Th></tr></thead>
+                <thead className="bg-slate-50 text-xs text-slate-600"><tr><Th>Propietario</Th><Th>Apartamento</Th><Th>Empleado</Th><Th>Documento</Th><Th>Labor y horario</Th><Th>Vigencia</Th><Th>Estado</Th><Th><span className="sr-only">Acciones</span></Th></tr></thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {list.map((item) => (
                     <tr className="hover:bg-slate-50/70" key={item.id}>
-                      <Td><p className="font-semibold">{item.name}</p><p className="mt-1 font-mono text-xs text-[var(--primary)]">{item.code}</p></Td>
-                      <Td>{item.documentType} {item.documentNumber}</Td>
                       <Td><p className="font-medium">{item.ownerName}</p><p className="mt-1 text-xs text-[var(--muted)]">{item.ownerDocument}</p></Td>
                       <Td>{unitLabel(item.tower, item.unitCode)}</Td>
+                      <Td><p className="font-semibold">{item.name}</p><p className="mt-1 font-mono text-xs text-[var(--primary)]">{item.code}</p></Td>
+                      <Td>{item.documentType} {item.documentNumber}</Td>
                       <Td><p>{item.labor}</p><p className="mt-1 text-xs text-[var(--muted)]">{formatAuthorizedDays(item.days)} · {shortTime(item.startTime)}–{shortTime(item.endTime)}</p></Td>
                       <Td>{formatDate(item.startDate)} – {formatDate(item.endDate)}</Td>
                       <Td><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${authorizationStatusClass(item.status)}`}>{authorizationStatusLabels[item.status]}</span></Td>
