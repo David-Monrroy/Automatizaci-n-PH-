@@ -13,6 +13,9 @@ import {
   empleadoContadores,
   empleadosAutorizados,
   mascotas,
+  operadorContadores,
+  operadorGestiones,
+  operadoresTuristicos,
   propietarios,
   propietarioUnidades,
   solicitudes,
@@ -22,6 +25,7 @@ import {
 import type { Actor } from "@/lib/authorization";
 import { employeeRequestProposalSchema } from "@/lib/employees";
 import { requireTenantAdmin } from "@/lib/tenant";
+import { operatorRequestProposalSchema } from "@/lib/tourist-operators";
 
 const documentTypes = ["CC", "CE", "PASAPORTE", "NIT", "OTRO"] as const;
 const vehicleTypes = ["AUTOMOVIL", "MOTO", "BICICLETA", "OTRO"] as const;
@@ -86,7 +90,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       await lockRequest(transaction, id);
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
-      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO") {
+      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO" && request.tipoInformacion !== "OPERADOR_TURISTICO") {
         throw new Error("Este tipo de solicitud todavía no se puede aprobar");
       }
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
@@ -98,6 +102,10 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
         if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
         ownerId = request.registroObjetivoId;
         await applyEmployeeRequest(transaction, actor, ownerId, request.operacion, request.datosPropuestos, id);
+      } else if (request.tipoInformacion === "OPERADOR_TURISTICO") {
+        if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
+        ownerId = request.registroObjetivoId;
+        await applyOperatorRequest(transaction, actor, ownerId, request.operacion, request.datosPropuestos, id);
       } else {
         if (request.operacion === "NUEVA") {
           ownerId = await applyNewOwner(transaction, actor, request.datosPropuestos, id);
@@ -362,6 +370,174 @@ async function findOrCreateEmployee(
   return created;
 }
 
+async function applyOperatorRequest(
+  transaction: AppTransaction,
+  actor: Actor,
+  ownerId: string,
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION",
+  rawData: Record<string, unknown>,
+  requestId: string,
+) {
+  const values = operatorRequestProposalSchema.parse(rawData);
+  const [owner] = await transaction
+    .select({ id: propietarios.id, activo: propietarios.activo })
+    .from(propietarios)
+    .where(eq(propietarios.id, ownerId))
+    .limit(1);
+  if (!owner) throw new Error("El propietario relacionado ya no existe");
+  if (!owner.activo) throw new Error("El propietario relacionado está inactivo");
+
+  if (operation === "ELIMINACION") {
+    if (!values.gestionId) throw new Error("La solicitud no contiene una gestión válida");
+    const existing = await findOwnerManagement(transaction, ownerId, values.gestionId);
+    if (!existing.activo) throw new Error("La gestión ya se encuentra inactiva");
+    await transaction
+      .update(operadorGestiones)
+      .set({ activo: false, autorizaGestion: false, updatedAt: new Date() })
+      .where(eq(operadorGestiones.id, existing.id));
+    await transaction.insert(auditoria).values({
+      conjuntoId: actor.conjuntoId,
+      usuarioId: actor.userId,
+      accion: "INACTIVAR_OPERADOR_DESDE_SOLICITUD",
+      tipoRegistro: "OPERADOR_TURISTICO",
+      registroId: existing.id,
+      solicitudId: requestId,
+      datosAnteriores: { activo: existing.activo, autorizaGestion: existing.autorizaGestion },
+      datosNuevos: { activo: false, autorizaGestion: false },
+    });
+    return;
+  }
+
+  if (!values.operador || !values.gestion) throw new Error("La solicitud no contiene la información completa del operador");
+  await ensureOwnerUnit(transaction, ownerId, values.gestion.unidadId);
+  const operator = await findOrCreateOperator(transaction, actor, values.operador);
+
+  if (operation === "NUEVA") {
+    const [existing] = await transaction
+      .select()
+      .from(operadorGestiones)
+      .where(and(
+        eq(operadorGestiones.operadorId, operator.id),
+        eq(operadorGestiones.propietarioId, ownerId),
+        eq(operadorGestiones.unidadId, values.gestion.unidadId),
+      ))
+      .limit(1);
+    const [saved] = existing
+      ? await transaction
+          .update(operadorGestiones)
+          .set({ autorizaGestion: values.gestion.autorizaGestion, observaciones: values.gestion.observaciones || null, activo: true, updatedAt: new Date() })
+          .where(eq(operadorGestiones.id, existing.id))
+          .returning()
+      : await transaction
+          .insert(operadorGestiones)
+          .values({ conjuntoId: actor.conjuntoId!, operadorId: operator.id, propietarioId: ownerId, ...values.gestion, observaciones: values.gestion.observaciones || null })
+          .returning();
+    if (!saved) throw new Error("No fue posible crear la gestión del operador");
+    await transaction.insert(auditoria).values({
+      conjuntoId: actor.conjuntoId,
+      usuarioId: actor.userId,
+      accion: "CREAR_OPERADOR_DESDE_SOLICITUD",
+      tipoRegistro: "OPERADOR_TURISTICO",
+      registroId: saved.id,
+      solicitudId: requestId,
+      datosNuevos: { operador: values.operador, gestion: values.gestion, propietarioId: ownerId },
+    });
+    return;
+  }
+
+  if (!values.gestionId) throw new Error("La solicitud no contiene una gestión válida");
+  const existing = await findOwnerManagement(transaction, ownerId, values.gestionId);
+  const [updated] = await transaction
+    .update(operadorGestiones)
+    .set({
+      operadorId: operator.id,
+      unidadId: values.gestion.unidadId,
+      autorizaGestion: values.gestion.autorizaGestion,
+      observaciones: values.gestion.observaciones || null,
+      activo: true,
+      updatedAt: new Date(),
+    })
+    .where(eq(operadorGestiones.id, existing.id))
+    .returning();
+  if (!updated) throw new Error("No fue posible actualizar la gestión del operador");
+  await transaction.insert(auditoria).values({
+    conjuntoId: actor.conjuntoId,
+    usuarioId: actor.userId,
+    accion: "ACTUALIZAR_OPERADOR_DESDE_SOLICITUD",
+    tipoRegistro: "OPERADOR_TURISTICO",
+    registroId: existing.id,
+    solicitudId: requestId,
+    datosAnteriores: existing,
+    datosNuevos: updated,
+  });
+}
+
+async function findOwnerManagement(transaction: AppTransaction, ownerId: string, managementId: string) {
+  const [existing] = await transaction
+    .select()
+    .from(operadorGestiones)
+    .where(and(eq(operadorGestiones.id, managementId), eq(operadorGestiones.propietarioId, ownerId)))
+    .limit(1);
+  if (!existing) throw new Error("La gestión no pertenece al propietario relacionado");
+  return existing;
+}
+
+async function findOrCreateOperator(
+  transaction: AppTransaction,
+  actor: Actor,
+  values: NonNullable<z.infer<typeof operatorRequestProposalSchema>["operador"]>,
+) {
+  const documentNumber = values.numeroDocumento.toUpperCase();
+  const lockKey = `${actor.conjuntoId}:${values.tipoDocumento}:${documentNumber}`;
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+  const [existing] = await transaction
+    .select()
+    .from(operadoresTuristicos)
+    .where(and(eq(operadoresTuristicos.tipoDocumento, values.tipoDocumento), eq(operadoresTuristicos.numeroDocumento, documentNumber)))
+    .limit(1);
+  if (existing) {
+    const [updated] = await transaction
+      .update(operadoresTuristicos)
+      .set({
+        tipoPersona: values.tipoPersona,
+        nombre: values.nombre,
+        correo: values.correo || null,
+        telefono: values.telefono || null,
+        empresaAgencia: values.empresaAgencia || null,
+        activo: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(operadoresTuristicos.id, existing.id))
+      .returning();
+    return updated!;
+  }
+  const [counter] = await transaction
+    .insert(operadorContadores)
+    .values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 })
+    .onConflictDoUpdate({
+      target: operadorContadores.conjuntoId,
+      set: { ultimoValor: sql`${operadorContadores.ultimoValor} + 1`, updatedAt: new Date() },
+    })
+    .returning({ value: operadorContadores.ultimoValor });
+  if (!counter) throw new Error("No fue posible generar el código del operador");
+  const [created] = await transaction
+    .insert(operadoresTuristicos)
+    .values({
+      conjuntoId: actor.conjuntoId!,
+      codigo: `OPT-${String(counter.value).padStart(6, "0")}`,
+      tipoPersona: values.tipoPersona,
+      tipoDocumento: values.tipoDocumento,
+      numeroDocumento: documentNumber,
+      nombre: values.nombre,
+      correo: values.correo || null,
+      telefono: values.telefono || null,
+      empresaAgencia: values.empresaAgencia || null,
+    })
+    .returning();
+  if (!created) throw new Error("No fue posible registrar el operador");
+  return created;
+}
+
 async function applyNewOwner(transaction: AppTransaction, actor: Actor, rawData: Record<string, unknown>, requestId: string) {
   const values = newRequestSchema.parse(rawData);
   const [created] = await transaction
@@ -578,6 +754,7 @@ function revalidateDecisionPaths(requestId: string, ownerId?: string) {
   revalidatePath("/panel/solicitudes");
   revalidatePath("/panel/propietarios");
   revalidatePath("/panel/empleados");
+  revalidatePath("/panel/operadores");
   if (ownerId) revalidatePath(`/panel/propietarios/${ownerId}`);
   revalidatePath("/panel");
 }
@@ -616,6 +793,14 @@ function decisionError(error: unknown) {
     "El apartamento no pertenece al propietario relacionado",
     "No fue posible generar el código del empleado",
     "No fue posible registrar el empleado",
+    "La solicitud no contiene una gestión válida",
+    "La gestión ya se encuentra inactiva",
+    "La solicitud no contiene la información completa del operador",
+    "No fue posible crear la gestión del operador",
+    "No fue posible actualizar la gestión del operador",
+    "La gestión no pertenece al propietario relacionado",
+    "No fue posible generar el código del operador",
+    "No fue posible registrar el operador",
   ]);
   if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
   return "No fue posible procesar la solicitud. Intenta nuevamente";

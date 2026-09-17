@@ -9,6 +9,7 @@ import {
   Settings,
   Users,
   UserRoundCheck,
+  UserRoundCog,
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +24,7 @@ const navigation = [
   { label: "Formularios", icon: Link2, href: "/panel/formularios" },
   { label: "Propietarios", icon: Users, href: "/panel/propietarios" },
   { label: "Empleados autorizados", icon: UserRoundCheck, href: "/panel/empleados" },
+  { label: "Operadores turísticos", icon: UserRoundCog, href: "/panel/operadores" },
   { label: "Proveedores", icon: BriefcaseBusiness, href: "/panel/proveedores" },
   { label: "Mantenimientos", icon: Wrench },
   { label: "Evidencias", icon: FileCheck2 },

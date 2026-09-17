@@ -1,10 +1,10 @@
 import { and, count, eq, gte, isNotNull, lte } from "drizzle-orm";
-import { BriefcaseBusiness, Building, ClipboardClock, UserRoundCheck, Users } from "lucide-react";
+import { BriefcaseBusiness, Building, ClipboardClock, UserRoundCheck, UserRoundCog, Users } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { withActorContext } from "@/db/context";
-import { empleadoAutorizaciones, empleadosAutorizados, propietarios, proveedores, solicitudes, unidades } from "@/db/schema";
+import { empleadoAutorizaciones, empleadosAutorizados, operadorGestiones, operadoresTuristicos, propietarios, proveedores, solicitudes, unidades } from "@/db/schema";
 import { todayInBogota } from "@/lib/employees";
 import { requireActor } from "@/lib/current-actor";
 
@@ -47,12 +47,22 @@ export default async function PanelPage() {
         lte(empleadoAutorizaciones.fechaInicio, today),
         gte(empleadoAutorizaciones.fechaFin, today),
       ));
+    const [operatorSummary] = await transaction
+      .select({ total: count() })
+      .from(operadorGestiones)
+      .innerJoin(operadoresTuristicos, eq(operadoresTuristicos.id, operadorGestiones.operadorId))
+      .where(and(
+        eq(operadorGestiones.activo, true),
+        eq(operadorGestiones.autorizaGestion, true),
+        eq(operadoresTuristicos.activo, true),
+      ));
     return {
       units: unitSummary?.total ?? 0,
       owners: ownerSummary?.total ?? 0,
       requests: requestSummary?.total ?? 0,
       providers: providerSummary?.total ?? 0,
       employees: employeeSummary?.total ?? 0,
+      operators: operatorSummary?.total ?? 0,
     };
   });
 
@@ -61,6 +71,7 @@ export default async function PanelPage() {
     { label: "Propietarios activos", value: summary.owners, icon: Users },
     { label: "Solicitudes pendientes", value: summary.requests, icon: ClipboardClock },
     { label: "Empleados autorizados", value: summary.employees, icon: UserRoundCheck },
+    { label: "Operadores turísticos", value: summary.operators, icon: UserRoundCog },
     { label: "Proveedores activos", value: summary.providers, icon: BriefcaseBusiness },
   ];
 
@@ -75,7 +86,7 @@ export default async function PanelPage() {
           </p>
         </div>
 
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
           {cards.map(({ label, value, icon: Icon }) => (
             <article className="rounded-2xl border border-[var(--line)] bg-white p-5" key={label}>
               <div className="flex items-start justify-between">

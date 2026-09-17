@@ -11,6 +11,7 @@ import {
   TriangleAlert,
   UserRound,
   UserRoundCheck,
+  UserRoundCog,
   XCircle,
   CheckCircle2,
 } from "lucide-react";
@@ -26,6 +27,8 @@ import {
   empleadoAutorizaciones,
   empleadosAutorizados,
   mascotas,
+  operadorGestiones,
+  operadoresTuristicos,
   propietarios,
   propietarioUnidades,
   solicitudes,
@@ -33,6 +36,7 @@ import {
   vehiculos,
 } from "@/db/schema";
 import { employeeRequestProposalSchema, formatAuthorizedDays } from "@/lib/employees";
+import { operatorPersonTypeLabels, operatorRequestProposalSchema } from "@/lib/tourist-operators";
 import {
   REQUEST_OPERATION_LABELS,
   REQUEST_STATUS_LABELS,
@@ -92,7 +96,30 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
           .limit(1)
       : [];
 
-    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null };
+    const proposedManagementId = typeof request.datosPropuestos.gestionId === "string"
+      ? request.datosPropuestos.gestionId
+      : null;
+    const [currentOperatorManagement] = request.tipoInformacion === "OPERADOR_TURISTICO" && proposedManagementId
+      ? await transaction
+          .select({ management: operadorGestiones, operator: operadoresTuristicos, unit: unidades })
+          .from(operadorGestiones)
+          .innerJoin(operadoresTuristicos, eq(operadoresTuristicos.id, operadorGestiones.operadorId))
+          .innerJoin(unidades, eq(unidades.id, operadorGestiones.unidadId))
+          .where(eq(operadorGestiones.id, proposedManagementId))
+          .limit(1)
+      : [];
+
+    const proposedOperatorData = record(request.datosPropuestos.gestion);
+    const proposedOperatorUnitId = typeof proposedOperatorData.unidadId === "string" ? proposedOperatorData.unidadId : null;
+    const [proposedOperatorUnit] = request.tipoInformacion === "OPERADOR_TURISTICO" && proposedOperatorUnitId
+      ? await transaction
+          .select({ torre: unidades.torre, codigo: unidades.codigo })
+          .from(unidades)
+          .where(eq(unidades.id, proposedOperatorUnitId))
+          .limit(1)
+      : [];
+
+    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null, currentOperatorManagement: null, proposedOperatorUnit: proposedOperatorUnit ?? null };
 
     const apartments = await transaction
       .select({ torre: unidades.torre, codigo: unidades.codigo })
@@ -112,7 +139,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       .from(mascotas)
       .where(and(eq(mascotas.propietarioId, owner.id), eq(mascotas.activo, true)));
 
-    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null };
+    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null, currentOperatorManagement: currentOperatorManagement ?? null, proposedOperatorUnit: proposedOperatorUnit ?? null };
   });
 
   if (!data) notFound();
@@ -120,6 +147,9 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const proposal = request.tipoInformacion === "PROPIETARIO" ? parseProposal(request.datosPropuestos) : null;
   const employeeProposal = request.tipoInformacion === "EMPLEADO_AUTORIZADO"
     ? employeeRequestProposalSchema.safeParse(request.datosPropuestos)
+    : null;
+  const operatorProposal = request.tipoInformacion === "OPERADOR_TURISTICO"
+    ? operatorRequestProposalSchema.safeParse(request.datosPropuestos)
     : null;
   const approveAction = approveOwnerRequestAction.bind(null, request.id);
   const rejectAction = rejectOwnerRequestAction.bind(null, request.id);
@@ -129,6 +159,12 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       : request.operacion === "ACTUALIZACION"
         ? "Actualizar empleado autorizado"
         : "Cancelar autorización de ingreso"
+    : request.tipoInformacion === "OPERADOR_TURISTICO"
+      ? request.operacion === "NUEVA"
+        ? "Registrar operador turístico"
+        : request.operacion === "ACTUALIZACION"
+          ? "Actualizar operador turístico"
+          : "Inactivar gestión turística"
     : request.operacion === "NUEVA"
       ? "Registrar nuevo propietario"
       : request.operacion === "ACTUALIZACION"
@@ -153,6 +189,8 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             <p className="mt-2 text-sm text-[var(--muted)]">
               {request.tipoInformacion === "EMPLEADO_AUTORIZADO"
                 ? "Revisa el empleado, el apartamento y las condiciones de ingreso antes de tomar una decisión."
+                : request.tipoInformacion === "OPERADOR_TURISTICO"
+                  ? "Revisa el operador, el propietario y el apartamento antes de tomar una decisión."
                 : request.operacion === "NUEVA"
                 ? "Revisa los datos que se agregarán al directorio del conjunto."
                 : request.operacion === "ACTUALIZACION"
@@ -176,6 +214,15 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
                   proposal={employeeProposal.data}
                 />
               ) : <AlertCard text="La información del empleado no tiene un formato válido." />
+            ) : request.tipoInformacion === "OPERADOR_TURISTICO" ? (
+              operatorProposal?.success ? (
+                <OperatorRequestDetail
+                  current={data.currentOperatorManagement}
+                  operation={request.operacion}
+                  proposal={operatorProposal.data}
+                  proposedUnit={data.proposedOperatorUnit}
+                />
+              ) : <AlertCard text="La información del operador no tiene un formato válido." />
             ) : request.operacion === "NUEVA" ? (
               <NewOwnerRequest proposal={proposal!} />
             ) : request.operacion === "ACTUALIZACION" ? (
@@ -288,6 +335,56 @@ function EmployeeRequestDetail({
         <SectionTitle icon={<UserRoundCheck className="size-5" />} title={operation === "NUEVA" ? "Empleado solicitado" : "Información propuesta"} />
         <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Nombre" value={proposal.empleado.nombre} /><Detail label="Documento" value={`${proposal.empleado.tipoDocumento} ${proposal.empleado.numeroDocumento}`} /><Detail label="Teléfono" value={display(proposal.empleado.telefono)} /><Detail label="Labor" value={proposal.autorizacion.labor} /><Detail label="Días autorizados" value={formatAuthorizedDays(proposal.autorizacion.diasAutorizados)} /><Detail label="Horario" value={`${proposal.autorizacion.horaInicio}–${proposal.autorizacion.horaFin}`} /><Detail label="Vigencia" value={`${displayDate(proposal.autorizacion.fechaInicio)} – ${displayDate(proposal.autorizacion.fechaFin)}`} /><Detail label="Ingreso autorizado" value={proposal.autorizacion.autorizaIngreso ? "Sí" : "No"} /></div>
         {proposal.autorizacion.observaciones ? <div className="mt-5 border-t border-[var(--line)] pt-5"><Detail label="Observaciones" value={proposal.autorizacion.observaciones} /></div> : null}
+      </section>
+    </>
+  );
+}
+
+function OperatorRequestDetail({
+  operation,
+  proposal,
+  current,
+  proposedUnit,
+}: {
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION";
+  proposal: z.infer<typeof operatorRequestProposalSchema>;
+  current: {
+    management: typeof operadorGestiones.$inferSelect;
+    operator: typeof operadoresTuristicos.$inferSelect;
+    unit: typeof unidades.$inferSelect;
+  } | null;
+  proposedUnit: { torre: string; codigo: string } | null;
+}) {
+  if (operation === "ELIMINACION") {
+    if (!current) return <AlertCard text="No fue posible encontrar la gestión que se solicita inactivar." />;
+    return (
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
+        <div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 size-5 shrink-0 text-amber-700" /><div><h2 className="font-semibold text-amber-950">Gestión que se inactivará</h2><p className="mt-1 text-sm text-amber-800">El registro se conservará como inactivo en el historial.</p></div></div>
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <Detail label="Operador" value={current.operator.nombre} />
+          <Detail label="Documento" value={`${current.operator.tipoDocumento} ${current.operator.numeroDocumento}`} />
+          <Detail label="Tipo de persona" value={operatorPersonTypeLabels[current.operator.tipoPersona]} />
+          <Detail label="Empresa o agencia" value={display(current.operator.empresaAgencia)} />
+          <Detail label="Apartamento" value={formatUnit(current.unit.torre, current.unit.codigo)} />
+          <Detail label="Gestión autorizada" value={current.management.autorizaGestion ? "Sí" : "No"} />
+        </div>
+      </section>
+    );
+  }
+
+  if (!proposal.operador || !proposal.gestion) return <AlertCard text="La solicitud no contiene todos los datos del operador y su gestión." />;
+  return (
+    <>
+      {operation === "ACTUALIZACION" && current ? (
+        <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
+          <h2 className="font-semibold">Gestión actual</h2>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Operador" value={current.operator.nombre} /><Detail label="Documento" value={`${current.operator.tipoDocumento} ${current.operator.numeroDocumento}`} /><Detail label="Tipo de persona" value={operatorPersonTypeLabels[current.operator.tipoPersona]} /><Detail label="Empresa o agencia" value={display(current.operator.empresaAgencia)} /><Detail label="Apartamento" value={formatUnit(current.unit.torre, current.unit.codigo)} /><Detail label="Gestión autorizada" value={current.management.autorizaGestion ? "Sí" : "No"} /></div>
+        </section>
+      ) : null}
+      <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
+        <SectionTitle icon={<UserRoundCog className="size-5" />} title={operation === "NUEVA" ? "Operador solicitado" : "Información propuesta"} />
+        <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Nombre" value={proposal.operador.nombre} /><Detail label="Documento" value={`${proposal.operador.tipoDocumento} ${proposal.operador.numeroDocumento}`} /><Detail label="Tipo de persona" value={operatorPersonTypeLabels[proposal.operador.tipoPersona]} /><Detail label="Empresa o agencia" value={display(proposal.operador.empresaAgencia)} /><Detail label="Correo" value={display(proposal.operador.correo)} /><Detail label="Teléfono" value={display(proposal.operador.telefono)} /><Detail label="Apartamento" value={proposedUnit ? formatUnit(proposedUnit.torre, proposedUnit.codigo) : "No disponible"} /><Detail label="Gestión autorizada" value={proposal.gestion.autorizaGestion ? "Sí" : "No"} /></div>
+        {proposal.gestion.observaciones ? <div className="mt-5 border-t border-[var(--line)] pt-5"><Detail label="Observaciones" value={proposal.gestion.observaciones} /></div> : null}
       </section>
     </>
   );

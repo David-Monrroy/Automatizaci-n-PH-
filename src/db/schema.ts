@@ -36,6 +36,8 @@ export const documentTypeEnum = pgEnum("document_type", ["CC", "CE", "PASAPORTE"
 
 export const vehicleTypeEnum = pgEnum("vehicle_type", ["AUTOMOVIL", "MOTO", "BICICLETA", "OTRO"]);
 
+export const personTypeEnum = pgEnum("person_type", ["NATURAL", "JURIDICA"]);
+
 export const requestOperationEnum = pgEnum("request_operation", ["NUEVA", "ACTUALIZACION", "ELIMINACION"]);
 
 export const requestInformationTypeEnum = pgEnum("request_information_type", [
@@ -370,6 +372,87 @@ export const empleadoAutorizaciones = pgTable(
 );
 
 export const empleadoContadores = pgTable("empleado_contadores", {
+  conjuntoId: uuid("conjunto_id")
+    .primaryKey()
+    .references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const operadoresTuristicos = pgTable(
+  "operadores_turisticos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id")
+      .notNull()
+      .references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    tipoPersona: personTypeEnum("tipo_persona").notNull(),
+    tipoDocumento: documentTypeEnum("tipo_documento").notNull(),
+    numeroDocumento: varchar("numero_documento", { length: 40 }).notNull(),
+    nombre: varchar("nombre", { length: 180 }).notNull(),
+    correo: varchar("correo", { length: 320 }),
+    telefono: varchar("telefono", { length: 40 }),
+    empresaAgencia: varchar("empresa_agencia", { length: 180 }),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("operadores_turisticos_documento_unique").on(
+      table.conjuntoId,
+      table.tipoDocumento,
+      table.numeroDocumento,
+    ),
+    uniqueIndex("operadores_turisticos_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("operadores_turisticos_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    index("operadores_turisticos_conjunto_nombre_idx").on(table.conjuntoId, table.nombre),
+  ],
+);
+
+export const operadorGestiones = pgTable(
+  "operador_gestiones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    operadorId: uuid("operador_id").notNull(),
+    propietarioId: uuid("propietario_id").notNull(),
+    unidadId: uuid("unidad_id").notNull(),
+    autorizaGestion: boolean("autoriza_gestion").default(true).notNull(),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("operador_gestiones_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    uniqueIndex("operador_gestiones_relacion_unique").on(
+      table.conjuntoId,
+      table.operadorId,
+      table.propietarioId,
+      table.unidadId,
+    ),
+    foreignKey({
+      columns: [table.conjuntoId, table.operadorId],
+      foreignColumns: [operadoresTuristicos.conjuntoId, operadoresTuristicos.id],
+      name: "operador_gestiones_operador_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.conjuntoId, table.propietarioId],
+      foreignColumns: [propietarios.conjuntoId, propietarios.id],
+      name: "operador_gestiones_propietario_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.conjuntoId, table.unidadId],
+      foreignColumns: [unidades.conjuntoId, unidades.id],
+      name: "operador_gestiones_unidad_fk",
+    }).onDelete("restrict"),
+    index("operador_gestiones_conjunto_estado_idx").on(table.conjuntoId, table.activo),
+    index("operador_gestiones_propietario_idx").on(table.propietarioId),
+    index("operador_gestiones_operador_idx").on(table.operadorId),
+    index("operador_gestiones_unidad_idx").on(table.unidadId),
+  ],
+);
+
+export const operadorContadores = pgTable("operador_contadores", {
   conjuntoId: uuid("conjunto_id")
     .primaryKey()
     .references(() => conjuntos.id, { onDelete: "restrict" }),
