@@ -11,3 +11,13 @@ export function validCompletionToken(requestId: string, token: string) {
   const received = Buffer.from(token, "hex");
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
+
+export function employeeCompletionToken(requestId: string) {
+  return createHmac("sha256", env.BETTER_AUTH_SECRET).update(`complete-employee:${requestId}`).digest("hex");
+}
+
+export function validEmployeeCompletionToken(requestId: string, token: string) {
+  const expected = Buffer.from(employeeCompletionToken(requestId), "hex");
+  const received = Buffer.from(token, "hex");
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}

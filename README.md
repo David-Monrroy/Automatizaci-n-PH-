@@ -9,8 +9,8 @@ Aplicación web para un único cliente que administra varios conjuntos residenci
   administradores, asignaciones, unidades, auditoría y aislamiento por conjunto.
 - Fase 2: completada; incluye propietarios, apartamentos, vehículos, mascotas, solicitudes públicas,
   verificación por correo, aprobación, rechazo y auditoría.
-- Fase 3: iniciada; el módulo de proveedores ya incluye creación, búsqueda, edición,
-  activación/inactivación, contratos, códigos consecutivos y aislamiento por conjunto.
+- Fase 3: iniciada; proveedores y empleados autorizados incluyen gestión interna, solicitudes
+  públicas verificadas cuando aplica, códigos consecutivos, auditoría y aislamiento por conjunto.
 - GitHub y Railway: pendientes hasta contar con las cuentas y los proyectos remotos.
 
 ## Requisitos locales

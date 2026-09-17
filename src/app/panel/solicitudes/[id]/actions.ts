@@ -9,6 +9,9 @@ import { z } from "zod";
 import { withActorContext, type AppTransaction } from "@/db/context";
 import {
   auditoria,
+  empleadoAutorizaciones,
+  empleadoContadores,
+  empleadosAutorizados,
   mascotas,
   propietarios,
   propietarioUnidades,
@@ -17,6 +20,7 @@ import {
   vehiculos,
 } from "@/db/schema";
 import type { Actor } from "@/lib/authorization";
+import { employeeRequestProposalSchema } from "@/lib/employees";
 import { requireTenantAdmin } from "@/lib/tenant";
 
 const documentTypes = ["CC", "CE", "PASAPORTE", "NIT", "OTRO"] as const;
@@ -82,22 +86,30 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       await lockRequest(transaction, id);
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
-      if (request.tipoInformacion !== "PROPIETARIO") throw new Error("Este tipo de solicitud todavía no se puede aprobar");
+      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO") {
+        throw new Error("Este tipo de solicitud todavía no se puede aprobar");
+      }
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
       if (!request.correoVerificadoAt) throw new Error("El correo de la solicitud todavía no está verificado");
       if (!request.enviadaAt) throw new Error("La solicitud todavía no fue enviada por el usuario");
 
       let ownerId: string;
-      if (request.operacion === "NUEVA") {
-        ownerId = await applyNewOwner(transaction, actor, request.datosPropuestos, id);
-      } else if (request.operacion === "ACTUALIZACION") {
+      if (request.tipoInformacion === "EMPLEADO_AUTORIZADO") {
         if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
         ownerId = request.registroObjetivoId;
-        await applyOwnerUpdate(transaction, actor, ownerId, request.datosPropuestos);
+        await applyEmployeeRequest(transaction, actor, ownerId, request.operacion, request.datosPropuestos, id);
       } else {
-        if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
-        ownerId = request.registroObjetivoId;
-        await applyOwnerDeactivation(transaction, ownerId);
+        if (request.operacion === "NUEVA") {
+          ownerId = await applyNewOwner(transaction, actor, request.datosPropuestos, id);
+        } else if (request.operacion === "ACTUALIZACION") {
+          if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
+          ownerId = request.registroObjetivoId;
+          await applyOwnerUpdate(transaction, actor, ownerId, request.datosPropuestos);
+        } else {
+          if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
+          ownerId = request.registroObjetivoId;
+          await applyOwnerDeactivation(transaction, ownerId);
+        }
       }
 
       const reviewedAt = new Date();
@@ -120,7 +132,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
         registroId: id,
         solicitudId: id,
         datosAnteriores: { estado: "PENDIENTE" },
-        datosNuevos: { estado: "APROBADA", operacion: request.operacion, propietarioId: ownerId },
+        datosNuevos: { estado: "APROBADA", operacion: request.operacion, tipoInformacion: request.tipoInformacion, propietarioId: ownerId },
         ...requestMetadataValue,
       });
       return ownerId;
@@ -179,6 +191,175 @@ export async function rejectOwnerRequestAction(requestId: string, formData: Form
 
   revalidateDecisionPaths(requestId);
   finish("/panel/solicitudes", "success", "Solicitud rechazada correctamente");
+}
+
+async function applyEmployeeRequest(
+  transaction: AppTransaction,
+  actor: Actor,
+  ownerId: string,
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION",
+  rawData: Record<string, unknown>,
+  requestId: string,
+) {
+  const values = employeeRequestProposalSchema.parse(rawData);
+  const [owner] = await transaction
+    .select({ id: propietarios.id, activo: propietarios.activo })
+    .from(propietarios)
+    .where(eq(propietarios.id, ownerId))
+    .limit(1);
+  if (!owner) throw new Error("El propietario relacionado ya no existe");
+  if (!owner.activo) throw new Error("El propietario relacionado está inactivo");
+
+  if (operation === "ELIMINACION") {
+    if (!values.autorizacionId) throw new Error("La solicitud no contiene una autorización válida");
+    const existing = await findOwnerAuthorization(transaction, ownerId, values.autorizacionId);
+    if (!existing.activo) throw new Error("La autorización ya se encuentra inactiva");
+    await transaction
+      .update(empleadoAutorizaciones)
+      .set({ activo: false, autorizaIngreso: false, updatedAt: new Date() })
+      .where(eq(empleadoAutorizaciones.id, existing.id));
+    await transaction.insert(auditoria).values({
+      conjuntoId: actor.conjuntoId,
+      usuarioId: actor.userId,
+      accion: "INACTIVAR_EMPLEADO_DESDE_SOLICITUD",
+      tipoRegistro: "EMPLEADO_AUTORIZADO",
+      registroId: existing.id,
+      solicitudId: requestId,
+      datosAnteriores: { activo: existing.activo, autorizaIngreso: existing.autorizaIngreso },
+      datosNuevos: { activo: false, autorizaIngreso: false },
+    });
+    return;
+  }
+
+  if (!values.empleado || !values.autorizacion) throw new Error("La solicitud no contiene la información completa del empleado");
+  await ensureOwnerUnit(transaction, ownerId, values.autorizacion.unidadId);
+  const employee = await findOrCreateEmployee(transaction, actor, values.empleado);
+
+  if (operation === "NUEVA") {
+    const [created] = await transaction
+      .insert(empleadoAutorizaciones)
+      .values({
+        conjuntoId: actor.conjuntoId!,
+        empleadoId: employee.id,
+        propietarioId: ownerId,
+        ...values.autorizacion,
+        observaciones: values.autorizacion.observaciones || null,
+      })
+      .returning();
+    if (!created) throw new Error("No fue posible crear la autorización del empleado");
+    await transaction.insert(auditoria).values({
+      conjuntoId: actor.conjuntoId,
+      usuarioId: actor.userId,
+      accion: "CREAR_EMPLEADO_DESDE_SOLICITUD",
+      tipoRegistro: "EMPLEADO_AUTORIZADO",
+      registroId: created.id,
+      solicitudId: requestId,
+      datosNuevos: { empleado: values.empleado, autorizacion: values.autorizacion, propietarioId: ownerId },
+    });
+    return;
+  }
+
+  if (!values.autorizacionId) throw new Error("La solicitud no contiene una autorización válida");
+  const existing = await findOwnerAuthorization(transaction, ownerId, values.autorizacionId);
+  const [updated] = await transaction
+    .update(empleadoAutorizaciones)
+    .set({
+      empleadoId: employee.id,
+      unidadId: values.autorizacion.unidadId,
+      labor: values.autorizacion.labor,
+      diasAutorizados: values.autorizacion.diasAutorizados,
+      horaInicio: values.autorizacion.horaInicio,
+      horaFin: values.autorizacion.horaFin,
+      fechaInicio: values.autorizacion.fechaInicio,
+      fechaFin: values.autorizacion.fechaFin,
+      autorizaIngreso: values.autorizacion.autorizaIngreso,
+      observaciones: values.autorizacion.observaciones || null,
+      activo: true,
+      updatedAt: new Date(),
+    })
+    .where(eq(empleadoAutorizaciones.id, existing.id))
+    .returning();
+  if (!updated) throw new Error("No fue posible actualizar la autorización del empleado");
+  await transaction.insert(auditoria).values({
+    conjuntoId: actor.conjuntoId,
+    usuarioId: actor.userId,
+    accion: "ACTUALIZAR_EMPLEADO_DESDE_SOLICITUD",
+    tipoRegistro: "EMPLEADO_AUTORIZADO",
+    registroId: existing.id,
+    solicitudId: requestId,
+    datosAnteriores: existing,
+    datosNuevos: updated,
+  });
+}
+
+async function findOwnerAuthorization(transaction: AppTransaction, ownerId: string, authorizationId: string) {
+  const [existing] = await transaction
+    .select()
+    .from(empleadoAutorizaciones)
+    .where(and(eq(empleadoAutorizaciones.id, authorizationId), eq(empleadoAutorizaciones.propietarioId, ownerId)))
+    .limit(1);
+  if (!existing) throw new Error("La autorización no pertenece al propietario relacionado");
+  return existing;
+}
+
+async function ensureOwnerUnit(transaction: AppTransaction, ownerId: string, unitId: string) {
+  const [relation] = await transaction
+    .select({ ownerId: propietarioUnidades.propietarioId })
+    .from(propietarioUnidades)
+    .innerJoin(unidades, eq(unidades.id, propietarioUnidades.unidadId))
+    .where(and(
+      eq(propietarioUnidades.propietarioId, ownerId),
+      eq(propietarioUnidades.unidadId, unitId),
+      eq(propietarioUnidades.activo, true),
+      eq(unidades.activo, true),
+    ))
+    .limit(1);
+  if (!relation) throw new Error("El apartamento no pertenece al propietario relacionado");
+}
+
+async function findOrCreateEmployee(
+  transaction: AppTransaction,
+  actor: Actor,
+  values: NonNullable<z.infer<typeof employeeRequestProposalSchema>["empleado"]>,
+) {
+  const documentNumber = values.numeroDocumento.toUpperCase();
+  const lockKey = `${actor.conjuntoId}:${values.tipoDocumento}:${documentNumber}`;
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+  const [existing] = await transaction
+    .select()
+    .from(empleadosAutorizados)
+    .where(and(eq(empleadosAutorizados.tipoDocumento, values.tipoDocumento), eq(empleadosAutorizados.numeroDocumento, documentNumber)))
+    .limit(1);
+  if (existing) {
+    const [updated] = await transaction
+      .update(empleadosAutorizados)
+      .set({ nombre: values.nombre, telefono: values.telefono || null, activo: true, updatedAt: new Date() })
+      .where(eq(empleadosAutorizados.id, existing.id))
+      .returning();
+    return updated!;
+  }
+  const [counter] = await transaction
+    .insert(empleadoContadores)
+    .values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 })
+    .onConflictDoUpdate({
+      target: empleadoContadores.conjuntoId,
+      set: { ultimoValor: sql`${empleadoContadores.ultimoValor} + 1`, updatedAt: new Date() },
+    })
+    .returning({ value: empleadoContadores.ultimoValor });
+  if (!counter) throw new Error("No fue posible generar el código del empleado");
+  const [created] = await transaction
+    .insert(empleadosAutorizados)
+    .values({
+      conjuntoId: actor.conjuntoId!,
+      codigo: `EMP-${String(counter.value).padStart(6, "0")}`,
+      tipoDocumento: values.tipoDocumento,
+      numeroDocumento: documentNumber,
+      nombre: values.nombre,
+      telefono: values.telefono || null,
+    })
+    .returning();
+  if (!created) throw new Error("No fue posible registrar el empleado");
+  return created;
 }
 
 async function applyNewOwner(transaction: AppTransaction, actor: Actor, rawData: Record<string, unknown>, requestId: string) {
@@ -396,6 +577,7 @@ function revalidateDecisionPaths(requestId: string, ownerId?: string) {
   revalidatePath(requestPath(requestId));
   revalidatePath("/panel/solicitudes");
   revalidatePath("/panel/propietarios");
+  revalidatePath("/panel/empleados");
   if (ownerId) revalidatePath(`/panel/propietarios/${ownerId}`);
   revalidatePath("/panel");
 }
@@ -425,6 +607,15 @@ function decisionError(error: unknown) {
     "El propietario relacionado ya no existe",
     "El propietario relacionado está inactivo",
     "El propietario ya se encuentra inactivo",
+    "La solicitud no contiene una autorización válida",
+    "La autorización ya se encuentra inactiva",
+    "La solicitud no contiene la información completa del empleado",
+    "No fue posible crear la autorización del empleado",
+    "No fue posible actualizar la autorización del empleado",
+    "La autorización no pertenece al propietario relacionado",
+    "El apartamento no pertenece al propietario relacionado",
+    "No fue posible generar el código del empleado",
+    "No fue posible registrar el empleado",
   ]);
   if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
   return "No fue posible procesar la solicitud. Intenta nuevamente";

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { authorizationStatus } from "@/lib/employees";
+
 import {
   assertRole,
   assertTenantAccess,
@@ -29,5 +31,18 @@ describe("autorización por conjunto", () => {
 
   it("impide usar funciones de superadministrador con otro rol", () => {
     expect(() => assertRole(adminA, "SUPERADMIN")).toThrow(AuthorizationError);
+  });
+});
+
+describe("estado de autorizaciones de empleados", () => {
+  const base = { employeeActive: true, authorizationActive: true, autorizaIngreso: true };
+
+  it("inactiva automáticamente una autorización vencida", () => {
+    expect(authorizationStatus({ ...base, fechaInicio: "2026-01-01", fechaFin: "2026-09-16" }, "2026-09-17")).toBe("VENCIDA");
+  });
+
+  it("distingue autorizaciones vigentes y programadas", () => {
+    expect(authorizationStatus({ ...base, fechaInicio: "2026-09-17", fechaFin: "2026-09-30" }, "2026-09-17")).toBe("ACTIVA");
+    expect(authorizationStatus({ ...base, fechaInicio: "2026-09-18", fechaFin: "2026-09-30" }, "2026-09-17")).toBe("PROGRAMADA");
   });
 });

@@ -26,10 +26,11 @@ aprobación y rechazo transaccionales; actualización integral de los datos e hi
 
 Empleados autorizados, operadores turísticos y proveedores.
 
-**Estado:** iniciada. El módulo interno de proveedores permite crear, buscar, editar, activar e
-inactivar registros, administrar datos de contacto y contrato, generar códigos consecutivos por
-conjunto y conservar auditoría. PostgreSQL aplica aislamiento RLS entre conjuntos. Los siguientes
-bloques son empleados autorizados, operadores turísticos y su integración con solicitudes públicas.
+**Estado:** iniciada. Los módulos de proveedores y empleados autorizados están implementados. El
+segundo incluye gestión interna, relación con propietarios y apartamentos, formulario público
+independiente, verificación por correo, aprobación y rechazo, vigencia automática, auditoría y
+aislamiento RLS. El siguiente bloque corresponde a operadores turísticos y luego se completará la
+integración pública de proveedores.
 
 ## Fase 4 — Mantenimientos
 

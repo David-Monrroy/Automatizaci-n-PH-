@@ -23,6 +23,7 @@ export default async function FormulariosPage() {
 
   const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
   const ownerRequestUrl = `${baseUrl}/c/${tenant.slug}/solicitud`;
+  const employeeRequestUrl = `${baseUrl}/c/${tenant.slug}/empleados`;
 
   return (
     <AppShell active="Formularios" actor={actor}>
@@ -48,7 +49,7 @@ export default async function FormulariosPage() {
             </div>
             <div className="grid min-w-40 grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
-                <p className="text-2xl font-semibold">1</p>
+                <p className="text-2xl font-semibold">2</p>
                 <p className="mt-1 text-xs text-teal-50/80">Disponible</p>
               </div>
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
@@ -64,7 +65,15 @@ export default async function FormulariosPage() {
             <Link2 className="size-5 text-[var(--primary)]" />
             <h2 className="font-semibold">Formularios disponibles</h2>
           </div>
-          <PublicFormLinkCard url={ownerRequestUrl} />
+          <div className="space-y-5">
+            <PublicFormLinkCard url={ownerRequestUrl} />
+            <PublicFormLinkCard
+              description="Permite verificar al propietario y solicitar una nueva autorización, actualización o cancelación de empleados."
+              kind="employees"
+              title="Empleados autorizados"
+              url={employeeRequestUrl}
+            />
+          </div>
         </section>
 
         <section className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white/60 p-6 sm:p-7">

@@ -11,6 +11,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -294,6 +295,87 @@ export const mascotas = pgTable(
     index("mascotas_conjunto_idx").on(table.conjuntoId),
   ],
 );
+
+export const empleadosAutorizados = pgTable(
+  "empleados_autorizados",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id")
+      .notNull()
+      .references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    tipoDocumento: documentTypeEnum("tipo_documento").notNull(),
+    numeroDocumento: varchar("numero_documento", { length: 40 }).notNull(),
+    nombre: varchar("nombre", { length: 180 }).notNull(),
+    telefono: varchar("telefono", { length: 40 }),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("empleados_autorizados_documento_unique").on(
+      table.conjuntoId,
+      table.tipoDocumento,
+      table.numeroDocumento,
+    ),
+    uniqueIndex("empleados_autorizados_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("empleados_autorizados_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    index("empleados_autorizados_conjunto_nombre_idx").on(table.conjuntoId, table.nombre),
+  ],
+);
+
+export const empleadoAutorizaciones = pgTable(
+  "empleado_autorizaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    empleadoId: uuid("empleado_id").notNull(),
+    propietarioId: uuid("propietario_id").notNull(),
+    unidadId: uuid("unidad_id").notNull(),
+    labor: varchar("labor", { length: 160 }).notNull(),
+    diasAutorizados: jsonb("dias_autorizados").$type<string[]>().default([]).notNull(),
+    horaInicio: time("hora_inicio", { precision: 0 }).notNull(),
+    horaFin: time("hora_fin", { precision: 0 }).notNull(),
+    fechaInicio: date("fecha_inicio").notNull(),
+    fechaFin: date("fecha_fin").notNull(),
+    autorizaIngreso: boolean("autoriza_ingreso").default(true).notNull(),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("empleado_autorizaciones_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    foreignKey({
+      columns: [table.conjuntoId, table.empleadoId],
+      foreignColumns: [empleadosAutorizados.conjuntoId, empleadosAutorizados.id],
+      name: "empleado_autorizaciones_empleado_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.conjuntoId, table.propietarioId],
+      foreignColumns: [propietarios.conjuntoId, propietarios.id],
+      name: "empleado_autorizaciones_propietario_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.conjuntoId, table.unidadId],
+      foreignColumns: [unidades.conjuntoId, unidades.id],
+      name: "empleado_autorizaciones_unidad_fk",
+    }).onDelete("restrict"),
+    index("empleado_autorizaciones_conjunto_estado_idx").on(table.conjuntoId, table.activo, table.fechaFin),
+    index("empleado_autorizaciones_propietario_idx").on(table.propietarioId),
+    index("empleado_autorizaciones_empleado_idx").on(table.empleadoId),
+    index("empleado_autorizaciones_unidad_idx").on(table.unidadId),
+    check("empleado_autorizaciones_fechas_check", sql`${table.fechaFin} >= ${table.fechaInicio}`),
+    check("empleado_autorizaciones_horas_check", sql`${table.horaFin} > ${table.horaInicio}`),
+    check("empleado_autorizaciones_dias_check", sql`jsonb_array_length(${table.diasAutorizados}) > 0`),
+  ],
+);
+
+export const empleadoContadores = pgTable("empleado_contadores", {
+  conjuntoId: uuid("conjunto_id")
+    .primaryKey()
+    .references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const proveedores = pgTable(
   "proveedores",

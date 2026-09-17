@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { ArrowLeft, Building, CarFront, Cat, PencilLine, Plus } from "lucide-react";
+import { ArrowLeft, Building, CarFront, Cat, PencilLine, Plus, UserRoundCheck } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -7,7 +7,8 @@ import { SubmitButton } from "@/components/forms/submit-button";
 import { AppShell } from "@/components/layout/app-shell";
 import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
-import { mascotas, propietarios, propietarioUnidades, unidades, vehiculos } from "@/db/schema";
+import { empleadoAutorizaciones, empleadosAutorizados, mascotas, propietarios, propietarioUnidades, unidades, vehiculos } from "@/db/schema";
+import { authorizationStatus, authorizationStatusClass, authorizationStatusLabels, formatAuthorizedDays } from "@/lib/employees";
 import { requireTenantAdmin } from "@/lib/tenant";
 import {
   assignUnidadAction,
@@ -56,7 +57,30 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
       .from(mascotas)
       .where(eq(mascotas.propietarioId, id))
       .orderBy(asc(mascotas.nombre));
-    return { owner, ownerUnits, ownerVehicles, ownerPets };
+    const employeeAuthorizations = await transaction
+      .select({
+        id: empleadoAutorizaciones.id,
+        name: empleadosAutorizados.nombre,
+        documentType: empleadosAutorizados.tipoDocumento,
+        documentNumber: empleadosAutorizados.numeroDocumento,
+        employeeActive: empleadosAutorizados.activo,
+        labor: empleadoAutorizaciones.labor,
+        days: empleadoAutorizaciones.diasAutorizados,
+        startTime: empleadoAutorizaciones.horaInicio,
+        endTime: empleadoAutorizaciones.horaFin,
+        startDate: empleadoAutorizaciones.fechaInicio,
+        endDate: empleadoAutorizaciones.fechaFin,
+        entryAllowed: empleadoAutorizaciones.autorizaIngreso,
+        authorizationActive: empleadoAutorizaciones.activo,
+        tower: unidades.torre,
+        unitCode: unidades.codigo,
+      })
+      .from(empleadoAutorizaciones)
+      .innerJoin(empleadosAutorizados, eq(empleadosAutorizados.id, empleadoAutorizaciones.empleadoId))
+      .innerJoin(unidades, eq(unidades.id, empleadoAutorizaciones.unidadId))
+      .where(eq(empleadoAutorizaciones.propietarioId, id))
+      .orderBy(asc(empleadosAutorizados.nombre));
+    return { owner, ownerUnits, ownerVehicles, ownerPets, employeeAuthorizations };
   });
 
   if (!data.owner) notFound();
@@ -145,6 +169,30 @@ export default async function PropietarioDetailPage({ params, searchParams }: Pa
               </div>
             ))}
             {!data.ownerUnits.length ? <p className="py-5 text-sm text-[var(--muted)]">No tiene unidades vinculadas.</p> : null}
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-[var(--line)] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2"><UserRoundCheck className="size-5 text-[var(--primary)]" /><h2 className="font-semibold">Empleados autorizados</h2></div>
+            <Link className="text-sm font-semibold text-[var(--primary)]" href="/panel/empleados">Abrir módulo general</Link>
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Autorizaciones relacionadas con este propietario y sus apartamentos.</p>
+          <div className="mt-4 divide-y divide-[var(--line)]">
+            {data.employeeAuthorizations.map((authorization) => {
+              const status = authorizationStatus({ employeeActive: authorization.employeeActive, authorizationActive: authorization.authorizationActive, autorizaIngreso: authorization.entryAllowed, fechaInicio: authorization.startDate, fechaFin: authorization.endDate });
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-4 py-4" key={authorization.id}>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{authorization.name}</p><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${authorizationStatusClass(status)}`}>{authorizationStatusLabels[status]}</span></div>
+                    <p className="mt-1 text-xs text-[var(--muted)]">{authorization.documentType} {authorization.documentNumber} · {authorization.tower ? `${authorization.tower} · ` : ""}{authorization.unitCode}</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">{authorization.labor} · {formatAuthorizedDays(authorization.days)} · {authorization.startTime.slice(0, 5)}–{authorization.endTime.slice(0, 5)}</p>
+                  </div>
+                  <Link className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--primary)] hover:bg-teal-50" href={`/panel/empleados/${authorization.id}`}>Ver autorización</Link>
+                </div>
+              );
+            })}
+            {!data.employeeAuthorizations.length ? <p className="py-5 text-sm text-[var(--muted)]">No tiene empleados autorizados.</p> : null}
           </div>
         </section>
 

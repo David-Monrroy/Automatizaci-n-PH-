@@ -62,3 +62,20 @@ exclusivamente al administrador del conjunto correspondiente.
 En local, cuando no existen credenciales de correo, la pantalla muestra el código para facilitar las
 pruebas. Fuera de localhost, `RESEND_API_KEY` y `EMAIL_FROM` son obligatorias para registrar una
 solicitud.
+
+## Fase 3 — empleados autorizados
+
+- `empleados_autorizados`: identidad única del empleado por documento dentro de cada conjunto.
+- `empleado_autorizaciones`: relación entre empleado, propietario responsable y apartamento, con
+  labor, días, horario, fechas de vigencia, permiso de ingreso, observaciones y estado.
+- `empleado_contadores`: consecutivo visible `EMP-000001` independiente por conjunto.
+
+Las llaves foráneas compuestas impiden relacionar empleados, propietarios o apartamentos de
+conjuntos distintos. Una misma persona puede conservar una identidad y tener varias autorizaciones.
+Cuando `fecha_fin` queda en el pasado, la aplicación muestra la autorización como inactiva por
+vencimiento sin eliminar el registro ni perder su historial.
+
+El formulario `/c/{slug}/empleados` identifica al propietario por documento, envía el código al
+correo que ya está registrado y solo después permite consultar sus apartamentos y autorizaciones.
+La solicitud permanece fuera de la bandeja administrativa hasta que el segundo formulario se envía
+completamente.

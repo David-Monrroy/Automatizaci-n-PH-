@@ -10,6 +10,7 @@ import {
   PawPrint,
   TriangleAlert,
   UserRound,
+  UserRoundCheck,
   XCircle,
   CheckCircle2,
 } from "lucide-react";
@@ -22,6 +23,8 @@ import { RequestDecisionPanel } from "@/components/requests/request-decision-pan
 import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
 import {
+  empleadoAutorizaciones,
+  empleadosAutorizados,
   mascotas,
   propietarios,
   propietarioUnidades,
@@ -29,6 +32,7 @@ import {
   unidades,
   vehiculos,
 } from "@/db/schema";
+import { employeeRequestProposalSchema, formatAuthorizedDays } from "@/lib/employees";
 import {
   REQUEST_OPERATION_LABELS,
   REQUEST_STATUS_LABELS,
@@ -71,11 +75,24 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
     if (!request) return null;
     if (request.estado === "PENDIENTE_VERIFICACION" || !request.enviadaAt) return null;
 
-    const [owner] = request.tipoInformacion === "PROPIETARIO" && request.registroObjetivoId
+    const [owner] = request.registroObjetivoId
       ? await transaction.select().from(propietarios).where(eq(propietarios.id, request.registroObjetivoId)).limit(1)
       : [];
 
-    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [] };
+    const proposedAuthorizationId = typeof request.datosPropuestos.autorizacionId === "string"
+      ? request.datosPropuestos.autorizacionId
+      : null;
+    const [currentEmployeeAuthorization] = request.tipoInformacion === "EMPLEADO_AUTORIZADO" && proposedAuthorizationId
+      ? await transaction
+          .select({ authorization: empleadoAutorizaciones, employee: empleadosAutorizados, unit: unidades })
+          .from(empleadoAutorizaciones)
+          .innerJoin(empleadosAutorizados, eq(empleadosAutorizados.id, empleadoAutorizaciones.empleadoId))
+          .innerJoin(unidades, eq(unidades.id, empleadoAutorizaciones.unidadId))
+          .where(eq(empleadoAutorizaciones.id, proposedAuthorizationId))
+          .limit(1)
+      : [];
+
+    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null };
 
     const apartments = await transaction
       .select({ torre: unidades.torre, codigo: unidades.codigo })
@@ -95,19 +112,28 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       .from(mascotas)
       .where(and(eq(mascotas.propietarioId, owner.id), eq(mascotas.activo, true)));
 
-    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets };
+    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null };
   });
 
   if (!data) notFound();
   const { request, owner } = data;
-  const proposal = parseProposal(request.datosPropuestos);
+  const proposal = request.tipoInformacion === "PROPIETARIO" ? parseProposal(request.datosPropuestos) : null;
+  const employeeProposal = request.tipoInformacion === "EMPLEADO_AUTORIZADO"
+    ? employeeRequestProposalSchema.safeParse(request.datosPropuestos)
+    : null;
   const approveAction = approveOwnerRequestAction.bind(null, request.id);
   const rejectAction = rejectOwnerRequestAction.bind(null, request.id);
-  const title = request.operacion === "NUEVA"
-    ? "Registrar nuevo propietario"
-    : request.operacion === "ACTUALIZACION"
-      ? "Actualizar propietario"
-      : "Eliminar o inactivar propietario";
+  const title = request.tipoInformacion === "EMPLEADO_AUTORIZADO"
+    ? request.operacion === "NUEVA"
+      ? "Autorizar nuevo empleado"
+      : request.operacion === "ACTUALIZACION"
+        ? "Actualizar empleado autorizado"
+        : "Cancelar autorización de ingreso"
+    : request.operacion === "NUEVA"
+      ? "Registrar nuevo propietario"
+      : request.operacion === "ACTUALIZACION"
+        ? "Actualizar propietario"
+        : "Eliminar o inactivar propietario";
 
   return (
     <AppShell active="Solicitudes" actor={actor}>
@@ -125,7 +151,9 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
-              {request.operacion === "NUEVA"
+              {request.tipoInformacion === "EMPLEADO_AUTORIZADO"
+                ? "Revisa el empleado, el apartamento y las condiciones de ingreso antes de tomar una decisión."
+                : request.operacion === "NUEVA"
                 ? "Revisa los datos que se agregarán al directorio del conjunto."
                 : request.operacion === "ACTUALIZACION"
                   ? "Compara la información actual con los cambios solicitados."
@@ -140,14 +168,22 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
 
         <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <main className="min-w-0 space-y-6">
-            {request.operacion === "NUEVA" ? (
-              <NewOwnerRequest proposal={proposal} />
+            {request.tipoInformacion === "EMPLEADO_AUTORIZADO" ? (
+              employeeProposal?.success ? (
+                <EmployeeRequestDetail
+                  current={data.currentEmployeeAuthorization}
+                  operation={request.operacion}
+                  proposal={employeeProposal.data}
+                />
+              ) : <AlertCard text="La información del empleado no tiene un formato válido." />
+            ) : request.operacion === "NUEVA" ? (
+              <NewOwnerRequest proposal={proposal!} />
             ) : request.operacion === "ACTUALIZACION" ? (
               <UpdateOwnerRequest
                 apartments={data.apartments}
                 owner={owner}
                 pets={data.pets}
-                proposal={proposal}
+                proposal={proposal!}
                 vehicles={data.vehicles}
               />
             ) : (
@@ -206,6 +242,54 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
         </div>
       </div>
     </AppShell>
+  );
+}
+
+function EmployeeRequestDetail({
+  operation,
+  proposal,
+  current,
+}: {
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION";
+  proposal: z.infer<typeof employeeRequestProposalSchema>;
+  current: {
+    authorization: typeof empleadoAutorizaciones.$inferSelect;
+    employee: typeof empleadosAutorizados.$inferSelect;
+    unit: typeof unidades.$inferSelect;
+  } | null;
+}) {
+  if (operation === "ELIMINACION") {
+    if (!current) return <AlertCard text="No fue posible encontrar la autorización que se solicita cancelar." />;
+    return (
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
+        <div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 size-5 shrink-0 text-amber-700" /><div><h2 className="font-semibold text-amber-950">Autorización que se cancelará</h2><p className="mt-1 text-sm text-amber-800">El registro se conservará como inactivo en el historial.</p></div></div>
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <Detail label="Empleado" value={current.employee.nombre} />
+          <Detail label="Documento" value={`${current.employee.tipoDocumento} ${current.employee.numeroDocumento}`} />
+          <Detail label="Apartamento" value={formatUnit(current.unit.torre, current.unit.codigo)} />
+          <Detail label="Labor" value={current.authorization.labor} />
+          <Detail label="Días" value={formatAuthorizedDays(current.authorization.diasAutorizados)} />
+          <Detail label="Vigencia" value={`${displayDate(current.authorization.fechaInicio)} – ${displayDate(current.authorization.fechaFin)}`} />
+        </div>
+      </section>
+    );
+  }
+
+  if (!proposal.empleado || !proposal.autorizacion) return <AlertCard text="La solicitud no contiene todos los datos del empleado y su autorización." />;
+  return (
+    <>
+      {operation === "ACTUALIZACION" && current ? (
+        <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
+          <h2 className="font-semibold">Autorización actual</h2>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Empleado" value={current.employee.nombre} /><Detail label="Documento" value={`${current.employee.tipoDocumento} ${current.employee.numeroDocumento}`} /><Detail label="Apartamento" value={formatUnit(current.unit.torre, current.unit.codigo)} /><Detail label="Labor" value={current.authorization.labor} /><Detail label="Horario" value={`${current.authorization.horaInicio.slice(0, 5)}–${current.authorization.horaFin.slice(0, 5)}`} /><Detail label="Vigencia" value={`${displayDate(current.authorization.fechaInicio)} – ${displayDate(current.authorization.fechaFin)}`} /></div>
+        </section>
+      ) : null}
+      <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
+        <SectionTitle icon={<UserRoundCheck className="size-5" />} title={operation === "NUEVA" ? "Empleado solicitado" : "Información propuesta"} />
+        <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Nombre" value={proposal.empleado.nombre} /><Detail label="Documento" value={`${proposal.empleado.tipoDocumento} ${proposal.empleado.numeroDocumento}`} /><Detail label="Teléfono" value={display(proposal.empleado.telefono)} /><Detail label="Labor" value={proposal.autorizacion.labor} /><Detail label="Días autorizados" value={formatAuthorizedDays(proposal.autorizacion.diasAutorizados)} /><Detail label="Horario" value={`${proposal.autorizacion.horaInicio}–${proposal.autorizacion.horaFin}`} /><Detail label="Vigencia" value={`${displayDate(proposal.autorizacion.fechaInicio)} – ${displayDate(proposal.autorizacion.fechaFin)}`} /><Detail label="Ingreso autorizado" value={proposal.autorizacion.autorizaIngreso ? "Sí" : "No"} /></div>
+        {proposal.autorizacion.observaciones ? <div className="mt-5 border-t border-[var(--line)] pt-5"><Detail label="Observaciones" value={proposal.autorizacion.observaciones} /></div> : null}
+      </section>
+    </>
   );
 }
 
@@ -473,4 +557,12 @@ function formatPets(pets: PetInfo[]) {
 
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(value);
+}
+
+function displayDate(value: string) {
+  return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+}
+
+function formatUnit(tower: string, code: string) {
+  return tower ? `${tower} · ${code}` : code;
 }
