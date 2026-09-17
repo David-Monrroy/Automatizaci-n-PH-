@@ -26,7 +26,6 @@ export default async function EmployeesPage({ searchParams }: PageProps) {
       .select({
         id: empleadoAutorizaciones.id,
         employeeId: empleadosAutorizados.id,
-        code: empleadosAutorizados.codigo,
         name: empleadosAutorizados.nombre,
         documentType: empleadosAutorizados.tipoDocumento,
         documentNumber: empleadosAutorizados.numeroDocumento,
@@ -143,7 +142,7 @@ export default async function EmployeesPage({ searchParams }: PageProps) {
                     <tr className="hover:bg-slate-50/70" key={item.id}>
                       <Td><p className="font-medium">{item.ownerName}</p><p className="mt-1 text-xs text-[var(--muted)]">{item.ownerDocument}</p></Td>
                       <Td>{unitLabel(item.tower, item.unitCode)}</Td>
-                      <Td><p className="font-semibold">{item.name}</p><p className="mt-1 font-mono text-xs text-[var(--primary)]">{item.code}</p></Td>
+                      <Td><p className="font-semibold">{item.name}</p></Td>
                       <Td>{item.documentType} {item.documentNumber}</Td>
                       <Td><p>{item.labor}</p><p className="mt-1 text-xs text-[var(--muted)]">{formatAuthorizedDays(item.days)} · {shortTime(item.startTime)}–{shortTime(item.endTime)}</p></Td>
                       <Td>{formatDate(item.startDate)} – {formatDate(item.endDate)}</Td>

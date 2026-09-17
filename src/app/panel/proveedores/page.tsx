@@ -140,10 +140,9 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
             </p>
           </div>
           <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[940px] border-collapse text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-600">
                 <tr>
-                  <Th>Código</Th>
                   <Th>Empresa o proveedor</Th>
                   <Th>Servicio</Th>
                   <Th>Contacto</Th>
@@ -156,7 +155,6 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
               <tbody className="divide-y divide-[var(--line)]">
                 {data.list.map((provider) => (
                   <tr className="hover:bg-slate-50/70" key={provider.id}>
-                    <Td><span className="font-mono text-xs font-semibold text-[var(--primary)]">{provider.codigo}</span></Td>
                     <Td>
                       <p className="font-semibold text-slate-900">{provider.nombre}</p>
                       <p className="mt-1 text-xs text-[var(--muted)]">{provider.correo || provider.telefono || "Sin datos de contacto"}</p>
