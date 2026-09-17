@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, or } from "drizzle-orm";
-import { ExternalLink, PencilLine, Plus, Search } from "lucide-react";
+import { PencilLine, Plus, Search } from "lucide-react";
 import Link from "next/link";
 
 import { SubmitButton } from "@/components/forms/submit-button";
@@ -84,7 +84,7 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
   const maxUnits = Math.max(1, ...Array.from(unitsByOwner.values(), (items) => items.length));
   const maxVehicles = Math.max(1, ...Array.from(vehiclesByOwner.values(), (items) => items.length));
   const maxPets = Math.max(1, ...Array.from(petsByOwner.values(), (items) => items.length));
-  const totalColumns = 11 + maxUnits + maxVehicles * 5 + maxPets * 4;
+  const totalColumns = 10 + maxUnits + maxVehicles * 5 + maxPets * 4;
 
   return (
     <AppShell active="Propietarios" actor={actor}>
@@ -149,16 +149,14 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
               <caption className="sr-only">Información completa de propietarios</caption>
               <thead>
                 <tr>
-                  <GridHeader>ID propietario</GridHeader>
-                  <GridHeader>Fecha registro</GridHeader>
                   <GridHeader>Estado</GridHeader>
-                  {range(maxUnits).map((index) => (
-                    <GridHeader key={`unit-${index}`}>Apartamento {index + 1}</GridHeader>
-                  ))}
                   <GridHeader>Nombre completo</GridHeader>
                   <GridHeader>Documento</GridHeader>
                   <GridHeader>Teléfono</GridHeader>
                   <GridHeader>Correo</GridHeader>
+                  {range(maxUnits).map((index) => (
+                    <GridHeader key={`unit-${index}`}>Apartamento {index + 1}</GridHeader>
+                  ))}
                   <GridHeader>Tiene vehículo</GridHeader>
                   {range(maxVehicles).flatMap((index) => [
                     <GridHeader key={`vehicle-plate-${index}`}>Placa vehículo {index + 1}</GridHeader>,
@@ -174,6 +172,7 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                     <GridHeader key={`pet-breed-${index}`}>Raza mascota {index + 1}</GridHeader>,
                     <GridHeader key={`pet-color-${index}`}>Color mascota {index + 1}</GridHeader>,
                   ])}
+                  <GridHeader>Fecha registro</GridHeader>
                   <GridHeader>Observaciones</GridHeader>
                   <th
                     className="sticky top-0 right-0 z-20 whitespace-nowrap border-b border-l border-slate-300 bg-slate-200 px-3 py-2.5 text-center font-semibold text-slate-700 shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.45)]"
@@ -192,25 +191,10 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                   return (
                     <tr className="group hover:bg-teal-50/40" key={owner.id}>
                       <GridCell>
-                        <Link
-                          className="inline-flex items-center gap-1 font-mono font-semibold text-[var(--primary)] hover:underline"
-                          href={`/panel/propietarios/${owner.id}`}
-                          title={owner.id}
-                        >
-                          {owner.id.slice(0, 8).toUpperCase()}
-                          <ExternalLink className="size-3" />
-                        </Link>
-                      </GridCell>
-                      <GridCell>{formatDate(owner.createdAt)}</GridCell>
-                      <GridCell>
                         <span className={owner.activo ? "font-semibold text-emerald-700" : "font-semibold text-slate-500"}>
                           {owner.activo ? "Activo" : "Inactivo"}
                         </span>
                       </GridCell>
-                      {range(maxUnits).map((index) => {
-                        const unit = ownerUnits[index];
-                        return <GridCell key={`unit-${owner.id}-${index}`}>{unit ? formatUnit(unit) : ""}</GridCell>;
-                      })}
                       <GridCell>
                         <Link className="font-semibold text-[var(--foreground)] hover:text-[var(--primary)] hover:underline" href={`/panel/propietarios/${owner.id}`}>
                           {owner.nombre}
@@ -219,6 +203,10 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                       <GridCell>{owner.tipoDocumento} {owner.numeroDocumento}</GridCell>
                       <GridCell>{owner.telefono ?? ""}</GridCell>
                       <GridCell>{owner.correo ?? ""}</GridCell>
+                      {range(maxUnits).map((index) => {
+                        const unit = ownerUnits[index];
+                        return <GridCell key={`unit-${owner.id}-${index}`}>{unit ? formatUnit(unit) : ""}</GridCell>;
+                      })}
                       <GridCell>{ownerVehicles.length ? "Sí" : "No"}</GridCell>
                       {range(maxVehicles).flatMap((index) => {
                         const vehicle = ownerVehicles[index];
@@ -240,6 +228,7 @@ export default async function PropietariosPage({ searchParams }: PageProps) {
                           <GridCell key={`pet-color-${owner.id}-${index}`}>{pet?.color ?? ""}</GridCell>,
                         ];
                       })}
+                      <GridCell>{formatDate(owner.createdAt)}</GridCell>
                       <GridCell title={owner.observaciones ?? undefined}>{owner.observaciones ?? ""}</GridCell>
                       <td className="sticky right-0 border-b border-l border-slate-200 bg-white px-3 py-1.5 text-center shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)] group-hover:bg-teal-50">
                         <Link
