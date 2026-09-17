@@ -9,7 +9,8 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const ids = {
   adminA: randomUUID(), adminB: randomUUID(), superadmin: randomUUID(),
   tenantA: randomUUID(), tenantB: randomUUID(),
-  ownerA: randomUUID(), ownerB: randomUUID(), unitA: randomUUID(), unitB: randomUUID(),
+  ownerA: randomUUID(), ownerAOther: randomUUID(), ownerB: randomUUID(),
+  unitA: randomUUID(), unitA2: randomUUID(), unitAOther: randomUUID(), unitB: randomUUID(),
   employeeA: randomUUID(), employeeB: randomUUID(), authorizationA: randomUUID(), authorizationB: randomUUID(),
   requestA: randomUUID(),
 };
@@ -32,9 +33,9 @@ describe("aislamiento de empleados autorizados", () => {
     await pool.query("insert into perfiles (user_id, role) values ($1, 'ADMIN_CONJUNTO'), ($2, 'ADMIN_CONJUNTO'), ($3, 'SUPERADMIN')", [ids.adminA, ids.adminB, ids.superadmin]);
     await pool.query("insert into conjuntos (id, nombre, slug) values ($1, 'Empleados A', $2), ($3, 'Empleados B', $4)", [ids.tenantA, `employees-a-${ids.tenantA}`, ids.tenantB, `employees-b-${ids.tenantB}`]);
     await pool.query("insert into usuario_conjuntos (user_id, conjunto_id) values ($1, $2), ($3, $4)", [ids.adminA, ids.tenantA, ids.adminB, ids.tenantB]);
-    await pool.query("insert into unidades (id, conjunto_id, codigo) values ($1, $2, 'A-101'), ($3, $4, 'B-201')", [ids.unitA, ids.tenantA, ids.unitB, ids.tenantB]);
-    await pool.query("insert into propietarios (id, conjunto_id, tipo_documento, numero_documento, nombre, correo) values ($1, $2, 'CC', 'OWNER-A', 'Owner A', 'owner-a@test.local'), ($3, $4, 'CC', 'OWNER-B', 'Owner B', 'owner-b@test.local')", [ids.ownerA, ids.tenantA, ids.ownerB, ids.tenantB]);
-    await pool.query("insert into propietario_unidades (propietario_id, unidad_id, conjunto_id) values ($1, $2, $3), ($4, $5, $6)", [ids.ownerA, ids.unitA, ids.tenantA, ids.ownerB, ids.unitB, ids.tenantB]);
+    await pool.query("insert into unidades (id, conjunto_id, codigo) values ($1, $2, 'A-101'), ($3, $2, 'A-102'), ($4, $2, 'A-OTRA'), ($5, $6, 'B-201')", [ids.unitA, ids.tenantA, ids.unitA2, ids.unitAOther, ids.unitB, ids.tenantB]);
+    await pool.query("insert into propietarios (id, conjunto_id, tipo_documento, numero_documento, nombre, correo) values ($1, $2, 'CC', 'OWNER-A', 'Owner A', 'owner-a@test.local'), ($3, $2, 'CC', 'OWNER-A-OTHER', 'Owner A Other', 'owner-a-other@test.local'), ($4, $5, 'CC', 'OWNER-B', 'Owner B', 'owner-b@test.local')", [ids.ownerA, ids.tenantA, ids.ownerAOther, ids.ownerB, ids.tenantB]);
+    await pool.query("insert into propietario_unidades (propietario_id, unidad_id, conjunto_id) values ($1, $2, $3), ($1, $4, $3), ($5, $6, $3), ($7, $8, $9)", [ids.ownerA, ids.unitA, ids.tenantA, ids.unitA2, ids.ownerAOther, ids.unitAOther, ids.ownerB, ids.unitB, ids.tenantB]);
     await pool.query("insert into empleados_autorizados (id, conjunto_id, codigo, tipo_documento, numero_documento, nombre) values ($1, $2, 'EMP-000001', 'CC', 'EMP-A', 'Employee A'), ($3, $4, 'EMP-000001', 'CC', 'EMP-B', 'Employee B')", [ids.employeeA, ids.tenantA, ids.employeeB, ids.tenantB]);
     await pool.query("insert into empleado_autorizaciones (id, conjunto_id, empleado_id, propietario_id, unidad_id, labor, dias_autorizados, hora_inicio, hora_fin, fecha_inicio, fecha_fin) values ($1, $2, $3, $4, $5, 'Labor A', '[\"LUNES\"]', '08:00', '17:00', current_date, current_date + 30), ($6, $7, $8, $9, $10, 'Labor B', '[\"MARTES\"]', '08:00', '17:00', current_date, current_date + 30)", [ids.authorizationA, ids.tenantA, ids.employeeA, ids.ownerA, ids.unitA, ids.authorizationB, ids.tenantB, ids.employeeB, ids.ownerB, ids.unitB]);
     await pool.query("insert into solicitudes (id, conjunto_id, codigo, operacion, tipo_informacion, estado, solicitante_nombre, solicitante_correo, registro_objetivo_id, correo_verificado_at) values ($1, $2, 'SOL-EMP-1', 'ACTUALIZACION', 'EMPLEADO_AUTORIZADO', 'PENDIENTE_VERIFICACION', 'Owner A', 'owner-a@test.local', $3, now())", [ids.requestA, ids.tenantA, ids.ownerA]);
@@ -45,9 +46,9 @@ describe("aislamiento de empleados autorizados", () => {
     await pool.query("delete from empleado_autorizaciones where id = any($1::uuid[])", [[ids.authorizationA, ids.authorizationB]]);
     await pool.query("delete from empleados_autorizados where id = any($1::uuid[])", [[ids.employeeA, ids.employeeB]]);
     await pool.query("delete from empleado_contadores where conjunto_id = any($1::uuid[])", [[ids.tenantA, ids.tenantB]]);
-    await pool.query("delete from propietario_unidades where propietario_id = any($1::uuid[])", [[ids.ownerA, ids.ownerB]]);
-    await pool.query("delete from propietarios where id = any($1::uuid[])", [[ids.ownerA, ids.ownerB]]);
-    await pool.query("delete from unidades where id = any($1::uuid[])", [[ids.unitA, ids.unitB]]);
+    await pool.query("delete from propietario_unidades where propietario_id = any($1::uuid[])", [[ids.ownerA, ids.ownerAOther, ids.ownerB]]);
+    await pool.query("delete from propietarios where id = any($1::uuid[])", [[ids.ownerA, ids.ownerAOther, ids.ownerB]]);
+    await pool.query("delete from unidades where id = any($1::uuid[])", [[ids.unitA, ids.unitA2, ids.unitAOther, ids.unitB]]);
     await pool.query("delete from usuario_conjuntos where user_id = any($1::uuid[])", [[ids.adminA, ids.adminB]]);
     await pool.query("delete from perfiles where user_id = any($1::uuid[])", [[ids.adminA, ids.adminB, ids.superadmin]]);
     await pool.query("delete from conjuntos where id = any($1::uuid[])", [[ids.tenantA, ids.tenantB]]);
@@ -73,6 +74,18 @@ describe("aislamiento de empleados autorizados", () => {
   it("el público verificado solo consulta autorizaciones del propietario de su solicitud", async () => {
     const client = await pool.connect();
     try { await beginPublic(client, ids.tenantA, ids.requestA); const authorizations = await client.query<{ id: string }>("select id from empleado_autorizaciones"); const employees = await client.query<{ id: string }>("select id from empleados_autorizados"); expect(authorizations.rows).toEqual([{ id: ids.authorizationA }]); expect(employees.rows).toEqual([{ id: ids.employeeA }]); await client.query("rollback"); } finally { client.release(); }
+  });
+
+  it("muestra al público todos los apartamentos del propietario verificado y ninguno ajeno", async () => {
+    const client = await pool.connect();
+    try {
+      await beginPublic(client, ids.tenantA, ids.requestA);
+      const result = await client.query<{ id: string }>("select id from unidades order by codigo");
+      expect(result.rows.map((row) => row.id).sort()).toEqual([ids.unitA, ids.unitA2].sort());
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
   });
 
   it("permite enviar únicamente la solicitud de empleado verificada en contexto", async () => {
