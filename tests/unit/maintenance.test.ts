@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { validateEvidenceBytes } from "../../src/lib/evidence-file";
 import { reminderDate } from "../../src/lib/maintenance";
 import { recurringMaintenanceDates } from "../../src/lib/maintenance-schedule";
+import { maintenancePlanOverview } from "../../src/lib/maintenance-overview";
 import { evidenceTokenHash } from "../../src/lib/evidence-token";
 
 describe("mantenimientos", () => {
@@ -36,5 +37,29 @@ describe("mantenimientos", () => {
 
   it("no inventa recurrencias para mantenimientos según necesidad", () => {
     expect(recurringMaintenanceDates("2026-05-10", "SEGUN_NECESIDAD", 2027)).toEqual(["2026-05-10"]);
+  });
+
+  it("resume varias ejecuciones en un solo estado por plan", () => {
+    const overview = maintenancePlanOverview([
+      { id: "one", date: "2026-01-15", status: "FINALIZADA", validationStatus: "APROBADA" },
+      { id: "two", date: "2026-08-15", status: "PENDIENTE", validationStatus: "PENDIENTE" },
+      { id: "three", date: "2026-10-15", status: "PENDIENTE", validationStatus: "PENDIENTE" },
+    ], true, 2026, "2026-09-22");
+
+    expect(overview.status).toBe("VENCIDA");
+    expect(overview.focus?.id).toBe("two");
+    expect(overview.yearCompleted).toBe(1);
+    expect(overview.yearTotal).toBe(3);
+  });
+
+  it("prioriza la próxima ejecución sin marcar como pendiente la evidencia futura", () => {
+    const overview = maintenancePlanOverview([
+      { id: "next", date: "2026-10-15", status: "PENDIENTE", validationStatus: "PENDIENTE" },
+      { id: "later", date: "2026-11-15", status: "PENDIENTE", validationStatus: "PENDIENTE" },
+    ], true, 2026, "2026-09-22");
+
+    expect(overview.status).toBe("PENDIENTE");
+    expect(overview.focus?.id).toBe("next");
+    expect(overview.evidencePending).toBe(false);
   });
 });
