@@ -105,6 +105,26 @@ export function maintenanceReminderEmail(values: {
   });
 }
 
+export function requestDecisionEmail(values: {
+  to: string;
+  tenantName: string;
+  requestCode: string;
+  approved: boolean;
+  note?: string | null;
+  notificationId: string;
+}) {
+  const result = values.approved ? "aprobada" : "rechazada";
+  const note = values.note?.trim() ? ` Observación de la administración: ${values.note.trim()}` : "";
+  const noteHtml = values.note?.trim() ? `<div style="margin-top:20px;padding:14px;border-radius:10px;background:#f1f5f9"><strong>Observación</strong><p>${escapeHtml(values.note.trim())}</p></div>` : "";
+  return sendEmail({
+    to: values.to,
+    subject: `Solicitud ${values.requestCode} ${result}`,
+    idempotencyKey: `request-decision-${values.notificationId}`,
+    text: `Tu solicitud ${values.requestCode} para ${values.tenantName} fue ${result}.${note}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h1 style="color:#0c6767">Solicitud ${result}</h1><p>La solicitud <strong>${escapeHtml(values.requestCode)}</strong> para <strong>${escapeHtml(values.tenantName)}</strong> fue ${result}.</p>${noteHtml}</div>`,
+  });
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;",

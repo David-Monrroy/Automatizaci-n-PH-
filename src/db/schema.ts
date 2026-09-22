@@ -73,6 +73,7 @@ export const maintenanceValidationStatusEnum = pgEnum("maintenance_validation_st
 
 export const evidenceStatusEnum = pgEnum("evidence_status", ["PENDIENTE", "APROBADA", "RECHAZADA"]);
 export const notificationStatusEnum = pgEnum("notification_status", ["PENDIENTE", "ENVIADA", "ERROR"]);
+export const activityReportStatusEnum = pgEnum("activity_report_status", ["PROGRAMADA", "REALIZADA", "CANCELADA"]);
 
 export const users = pgTable(
   "users",
@@ -580,6 +581,38 @@ export const mantenimientoContadores = pgTable("mantenimiento_contadores", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const actividadesInforme = pgTable(
+  "actividades_informe",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull().references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    fecha: date("fecha").notNull(),
+    categoria: varchar("categoria", { length: 100 }).notNull(),
+    titulo: varchar("titulo", { length: 180 }).notNull(),
+    descripcion: text("descripcion").notNull(),
+    responsable: varchar("responsable", { length: 180 }).notNull(),
+    estado: activityReportStatusEnum("estado").default("PROGRAMADA").notNull(),
+    solicitanteNombre: varchar("solicitante_nombre", { length: 180 }).notNull(),
+    solicitanteCorreo: varchar("solicitante_correo", { length: 320 }).notNull(),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("actividades_informe_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("actividades_informe_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    index("actividades_informe_conjunto_fecha_idx").on(table.conjuntoId, table.fecha),
+    index("actividades_informe_conjunto_estado_idx").on(table.conjuntoId, table.estado, table.activo),
+  ],
+);
+
+export const actividadContadores = pgTable("actividad_contadores", {
+  conjuntoId: uuid("conjunto_id").primaryKey().references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const evidenciasMantenimiento = pgTable(
   "evidencias_mantenimiento",
   {
@@ -724,6 +757,29 @@ export const solicitudVerificaciones = pgTable(
       name: "solicitud_verificaciones_solicitud_fk",
     }).onDelete("restrict"),
     index("solicitud_verificaciones_ip_fecha_idx").on(table.conjuntoId, table.direccionIp, table.createdAt),
+  ],
+);
+
+export const solicitudNotificaciones = pgTable(
+  "solicitud_notificaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    solicitudId: uuid("solicitud_id").notNull(),
+    tipo: varchar("tipo", { length: 40 }).notNull(),
+    destinatario: varchar("destinatario", { length: 320 }).notNull(),
+    estado: notificationStatusEnum("estado").default("PENDIENTE").notNull(),
+    intentos: integer("intentos").default(0).notNull(),
+    ultimoIntentoAt: timestamp("ultimo_intento_at", { withTimezone: true }),
+    enviadaAt: timestamp("enviada_at", { withTimezone: true }),
+    proveedorMensajeId: varchar("proveedor_mensaje_id", { length: 160 }),
+    error: text("error"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("solicitud_notificaciones_solicitud_tipo_unique").on(table.solicitudId, table.tipo),
+    foreignKey({ columns: [table.conjuntoId, table.solicitudId], foreignColumns: [solicitudes.conjuntoId, solicitudes.id], name: "solicitud_notificaciones_solicitud_fk" }).onDelete("restrict"),
+    index("solicitud_notificaciones_conjunto_estado_idx").on(table.conjuntoId, table.estado, table.createdAt),
   ],
 );
 

@@ -13,6 +13,8 @@ Aplicación web para un único cliente que administra varios conjuntos residenci
   interna, solicitudes públicas verificadas, aprobación, rechazo, auditoría y aislamiento por conjunto.
 - Fase 4: completada; incluye planes y ejecuciones de mantenimiento, recordatorios idempotentes,
   enlaces de evidencia de un solo uso, archivos privados y revisión transaccional.
+- Automatización de solicitudes: completada para propietarios, empleados autorizados, operadores
+  turísticos, proveedores, mantenimientos y actividades; incluye notificación al solicitante e historial.
 - GitHub y Railway: pendientes hasta contar con las cuentas y los proyectos remotos.
 
 ## Requisitos locales

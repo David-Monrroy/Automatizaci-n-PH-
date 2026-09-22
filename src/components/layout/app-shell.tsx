@@ -1,6 +1,7 @@
 import {
   BriefcaseBusiness,
   Building2,
+  CalendarDays,
   ClipboardList,
   FileCheck2,
   History,
@@ -28,7 +29,8 @@ const navigation = [
   { label: "Proveedores", icon: BriefcaseBusiness, href: "/panel/proveedores" },
   { label: "Mantenimientos", icon: Wrench, href: "/panel/mantenimientos" },
   { label: "Evidencias", icon: FileCheck2, href: "/panel/evidencias" },
-  { label: "Historial", icon: History },
+  { label: "Actividades", icon: CalendarDays, href: "/panel/actividades" },
+  { label: "Historial", icon: History, href: "/panel/historial" },
   { label: "Configuración", icon: Settings },
 ];
 

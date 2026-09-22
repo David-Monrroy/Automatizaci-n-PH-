@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,11 +8,16 @@ import { z } from "zod";
 
 import { withActorContext, type AppTransaction } from "@/db/context";
 import {
+  actividadContadores,
+  actividadesInforme,
   auditoria,
+  conjuntos,
   empleadoAutorizaciones,
   empleadoContadores,
   empleadosAutorizados,
   mascotas,
+  mantenimientoContadores,
+  mantenimientoEjecuciones,
   operadorContadores,
   operadorGestiones,
   operadoresTuristicos,
@@ -20,13 +25,18 @@ import {
   propietarioUnidades,
   proveedorContadores,
   proveedores,
+  planesMantenimiento,
+  solicitudNotificaciones,
   solicitudes,
   unidades,
   vehiculos,
 } from "@/db/schema";
+import { activitySchema } from "@/lib/activities";
 import type { Actor } from "@/lib/authorization";
+import { requestDecisionEmail } from "@/lib/email";
 import { employeeRequestProposalSchema } from "@/lib/employees";
 import { normalizeProviderValues, providerRequestProposalSchema } from "@/lib/providers";
+import { maintenancePlanSchema, reminderDate } from "@/lib/maintenance";
 import { requireTenantAdmin } from "@/lib/tenant";
 import { operatorRequestProposalSchema } from "@/lib/tourist-operators";
 
@@ -93,7 +103,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       await lockRequest(transaction, id);
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
-      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO" && request.tipoInformacion !== "OPERADOR_TURISTICO" && request.tipoInformacion !== "PROVEEDOR") {
+      if (!["PROPIETARIO", "EMPLEADO_AUTORIZADO", "OPERADOR_TURISTICO", "PROVEEDOR", "MANTENIMIENTO", "ACTIVIDAD_INFORME"].includes(request.tipoInformacion)) {
         throw new Error("Este tipo de solicitud todavía no se puede aprobar");
       }
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
@@ -101,7 +111,11 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       if (!request.enviadaAt) throw new Error("La solicitud todavía no fue enviada por el usuario");
 
       let ownerId: string;
-      if (request.tipoInformacion === "PROVEEDOR") {
+      if (request.tipoInformacion === "MANTENIMIENTO") {
+        ownerId = await applyMaintenanceRequest(transaction, actor, request.registroObjetivoId, request.operacion, request.datosPropuestos, id);
+      } else if (request.tipoInformacion === "ACTIVIDAD_INFORME") {
+        ownerId = await applyActivityRequest(transaction, actor, request.registroObjetivoId, request.operacion, request.datosPropuestos, request.solicitanteNombre, request.solicitanteCorreo, id);
+      } else if (request.tipoInformacion === "PROVEEDOR") {
         ownerId = await applyProviderRequest(transaction, actor, request.registroObjetivoId, request.operacion, request.datosPropuestos, id);
       } else if (request.tipoInformacion === "EMPLEADO_AUTORIZADO") {
         if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
@@ -148,10 +162,12 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
         datosNuevos: { estado: "APROBADA", operacion: request.operacion, tipoInformacion: request.tipoInformacion, registroObjetivoId: ownerId },
         ...requestMetadataValue,
       });
+      await transaction.insert(solicitudNotificaciones).values({ conjuntoId: request.conjuntoId, solicitudId: id, tipo: "APROBADA", destinatario: request.solicitanteCorreo }).onConflictDoNothing();
       return ownerId;
     });
 
     revalidateDecisionPaths(requestId, ownerId);
+    await deliverDecisionNotification(actor, id);
   } catch (error) {
     finish(path, "error", decisionError(error));
   }
@@ -197,7 +213,9 @@ export async function rejectOwnerRequestAction(requestId: string, formData: Form
         datosNuevos: { estado: "RECHAZADA", motivo: reason },
         ...requestMetadataValue,
       });
+      await transaction.insert(solicitudNotificaciones).values({ conjuntoId: request.conjuntoId, solicitudId: id, tipo: "RECHAZADA", destinatario: request.solicitanteCorreo }).onConflictDoNothing();
     });
+    await deliverDecisionNotification(actor, id);
   } catch (error) {
     finish(path, "error", decisionError(error));
   }
@@ -205,6 +223,94 @@ export async function rejectOwnerRequestAction(requestId: string, formData: Form
   revalidateDecisionPaths(requestId);
   finish("/panel/solicitudes", "success", "Solicitud rechazada correctamente");
 }
+
+async function applyMaintenanceRequest(
+  transaction: AppTransaction,
+  actor: Actor,
+  targetId: string | null,
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION",
+  rawData: Record<string, unknown>,
+  requestId: string,
+) {
+  if (operation === "ELIMINACION") {
+    if (!targetId) throw new Error("La solicitud no contiene un mantenimiento válido");
+    const [existing] = await transaction.select().from(planesMantenimiento).where(eq(planesMantenimiento.id, targetId)).limit(1);
+    if (!existing) throw new Error("El mantenimiento relacionado ya no existe");
+    if (!existing.activo) throw new Error("El mantenimiento ya se encuentra inactivo");
+    await transaction.update(planesMantenimiento).set({ activo: false, updatedAt: new Date() }).where(eq(planesMantenimiento.id, targetId));
+    await transaction.update(mantenimientoEjecuciones).set({ estado: "CANCELADA", updatedAt: new Date() }).where(and(eq(mantenimientoEjecuciones.planId, targetId), inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "EN_CURSO", "VENCIDA"])));
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "INACTIVAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: { activo: false } });
+    return targetId;
+  }
+  const proposal = recordValue(rawData.plan);
+  const values = maintenancePlanSchema.parse(proposal);
+  const [provider] = await transaction.select({ id: proveedores.id, activo: proveedores.activo }).from(proveedores).where(eq(proveedores.id, values.proveedorId)).limit(1);
+  if (!provider?.activo) throw new Error("El proveedor relacionado ya no está disponible");
+  if (operation === "ACTUALIZACION") {
+    if (!targetId) throw new Error("La solicitud no contiene un mantenimiento válido");
+    const [existing] = await transaction.select().from(planesMantenimiento).where(eq(planesMantenimiento.id, targetId)).limit(1);
+    if (!existing?.activo) throw new Error("El mantenimiento relacionado ya no existe");
+    const [updated] = await transaction.update(planesMantenimiento).set({ elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: values.proveedorId, frecuencia: values.frecuencia || null, responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: values.observaciones || null, updatedAt: new Date() }).where(eq(planesMantenimiento.id, targetId)).returning();
+    const [execution] = await transaction.select().from(mantenimientoEjecuciones).where(eq(mantenimientoEjecuciones.planId, targetId)).orderBy(desc(mantenimientoEjecuciones.fechaProgramada)).limit(1);
+    if (execution && ["PENDIENTE", "VENCIDA"].includes(execution.estado)) await transaction.update(mantenimientoEjecuciones).set({ fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, values.diasAnticipacion), estado: "PENDIENTE", estadoValidacion: values.requiereEvidencia ? "PENDIENTE" : "NO_REQUERIDA", updatedAt: new Date() }).where(eq(mantenimientoEjecuciones.id, execution.id));
+    else await transaction.insert(mantenimientoEjecuciones).values({ conjuntoId: actor.conjuntoId!, planId: targetId, fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, values.diasAnticipacion), estadoValidacion: values.requiereEvidencia ? "PENDIENTE" : "NO_REQUERIDA" });
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "ACTUALIZAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: updated });
+    return targetId;
+  }
+  const [counter] = await transaction.insert(mantenimientoContadores).values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 }).onConflictDoUpdate({ target: mantenimientoContadores.conjuntoId, set: { ultimoValor: sql`${mantenimientoContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: mantenimientoContadores.ultimoValor });
+  if (!counter) throw new Error("No fue posible generar el código del mantenimiento");
+  const [plan] = await transaction.insert(planesMantenimiento).values({ conjuntoId: actor.conjuntoId!, codigo: `MANT-${String(counter.value).padStart(6, "0")}`, elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: values.proveedorId, frecuencia: values.frecuencia || null, responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: values.observaciones || null }).returning();
+  if (!plan) throw new Error("No fue posible crear el mantenimiento");
+  const [execution] = await transaction.insert(mantenimientoEjecuciones).values({ conjuntoId: actor.conjuntoId!, planId: plan.id, fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, values.diasAnticipacion), estadoValidacion: values.requiereEvidencia ? "PENDIENTE" : "NO_REQUERIDA" }).returning();
+  await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: plan.id, solicitudId: requestId, datosNuevos: { plan, execution } });
+  return plan.id;
+}
+
+async function applyActivityRequest(transaction: AppTransaction, actor: Actor, targetId: string | null, operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION", rawData: Record<string, unknown>, requesterName: string, requesterEmail: string, requestId: string) {
+  if (operation === "ELIMINACION") {
+    if (!targetId) throw new Error("La solicitud no contiene una actividad válida");
+    const [existing] = await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, targetId)).limit(1);
+    if (!existing) throw new Error("La actividad relacionada ya no existe");
+    if (!existing.activo) throw new Error("La actividad ya se encuentra inactiva");
+    await transaction.update(actividadesInforme).set({ activo: false, updatedAt: new Date() }).where(eq(actividadesInforme.id, targetId));
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "INACTIVAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: { activo: false } });
+    return targetId;
+  }
+  const values = activitySchema.parse(recordValue(rawData.actividad));
+  if (operation === "ACTUALIZACION") {
+    if (!targetId) throw new Error("La solicitud no contiene una actividad válida");
+    const [existing] = await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, targetId)).limit(1);
+    if (!existing?.activo) throw new Error("La actividad relacionada ya no existe");
+    const [updated] = await transaction.update(actividadesInforme).set({ ...values, observaciones: values.observaciones || null, updatedAt: new Date() }).where(eq(actividadesInforme.id, targetId)).returning();
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "ACTUALIZAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: updated });
+    return targetId;
+  }
+  const [counter] = await transaction.insert(actividadContadores).values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 }).onConflictDoUpdate({ target: actividadContadores.conjuntoId, set: { ultimoValor: sql`${actividadContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: actividadContadores.ultimoValor });
+  if (!counter) throw new Error("No fue posible generar el código de la actividad");
+  const [created] = await transaction.insert(actividadesInforme).values({ conjuntoId: actor.conjuntoId!, codigo: `ACT-${String(counter.value).padStart(6, "0")}`, ...values, observaciones: values.observaciones || null, solicitanteNombre: requesterName, solicitanteCorreo: requesterEmail }).returning();
+  if (!created) throw new Error("No fue posible registrar la actividad");
+  await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: created.id, solicitudId: requestId, datosNuevos: created });
+  return created.id;
+}
+
+async function deliverDecisionNotification(actor: Actor, requestId: string) {
+  const pending = await withActorContext(actor, async (transaction) => {
+    const [record] = await transaction.select({ notification: solicitudNotificaciones, request: solicitudes, tenantName: conjuntos.nombre }).from(solicitudNotificaciones).innerJoin(solicitudes, eq(solicitudes.id, solicitudNotificaciones.solicitudId)).innerJoin(conjuntos, eq(conjuntos.id, solicitudes.conjuntoId)).where(and(eq(solicitudNotificaciones.solicitudId, requestId), eq(solicitudNotificaciones.estado, "PENDIENTE"))).limit(1);
+    if (!record) return null;
+    await transaction.update(solicitudNotificaciones).set({ intentos: record.notification.intentos + 1, ultimoIntentoAt: new Date(), updatedAt: new Date() }).where(eq(solicitudNotificaciones.id, record.notification.id));
+    return record;
+  });
+  if (!pending) return;
+  try {
+    const result = await requestDecisionEmail({ to: pending.notification.destinatario, tenantName: pending.tenantName, requestCode: pending.request.codigo, approved: pending.notification.tipo === "APROBADA", note: pending.request.observacionesAdministrador, notificationId: pending.notification.id });
+    await withActorContext(actor, async (transaction) => transaction.update(solicitudNotificaciones).set({ estado: "ENVIADA", enviadaAt: new Date(), proveedorMensajeId: result.id, error: null, updatedAt: new Date() }).where(eq(solicitudNotificaciones.id, pending.notification.id)));
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 1000) : "Error desconocido";
+    await withActorContext(actor, async (transaction) => transaction.update(solicitudNotificaciones).set({ estado: "ERROR", error: message, updatedAt: new Date() }).where(eq(solicitudNotificaciones.id, pending.notification.id)));
+  }
+}
+
+function recordValue(value: unknown): Record<string, unknown> { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 
 async function applyEmployeeRequest(
   transaction: AppTransaction,
@@ -810,6 +916,9 @@ function revalidateDecisionPaths(requestId: string, ownerId?: string) {
   revalidatePath("/panel/empleados");
   revalidatePath("/panel/operadores");
   revalidatePath("/panel/proveedores");
+  revalidatePath("/panel/mantenimientos");
+  revalidatePath("/panel/actividades");
+  revalidatePath("/panel/historial");
   if (ownerId) revalidatePath(`/panel/propietarios/${ownerId}`);
   if (ownerId) revalidatePath(`/panel/proveedores/${ownerId}`);
   revalidatePath("/panel");
@@ -867,6 +976,17 @@ function decisionError(error: unknown) {
     "Ya existe un proveedor con ese documento o NIT",
     "No fue posible generar el código del proveedor",
     "No fue posible registrar el proveedor",
+    "La solicitud no contiene un mantenimiento válido",
+    "El mantenimiento relacionado ya no existe",
+    "El mantenimiento ya se encuentra inactivo",
+    "El proveedor relacionado ya no está disponible",
+    "No fue posible generar el código del mantenimiento",
+    "No fue posible crear el mantenimiento",
+    "La solicitud no contiene una actividad válida",
+    "La actividad relacionada ya no existe",
+    "La actividad ya se encuentra inactiva",
+    "No fue posible generar el código de la actividad",
+    "No fue posible registrar la actividad",
   ]);
   if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
   return "No fue posible procesar la solicitud. Intenta nuevamente";

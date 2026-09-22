@@ -104,3 +104,16 @@ completamente.
 
 Una aprobación actualiza evidencia y ejecución dentro de la misma transacción. Un rechazo conserva
 el mantenimiento abierto y permite que el administrador emita un enlace seguro nuevo.
+
+## Solicitudes operativas e historial
+
+- `actividades_informe`: actividades aprobadas para consulta operativa e informes, con estado,
+  responsable, solicitante y aislamiento por conjunto.
+- `actividad_contadores`: consecutivo visible `ACT-000001` independiente por conjunto.
+- `solicitud_notificaciones`: salida de correo para avisar al solicitante si su solicitud fue
+  aprobada o rechazada, con intentos, error y llave idempotente por solicitud.
+
+Las solicitudes de mantenimientos y actividades usan el mismo patrón público que los demás módulos:
+nacen verificadas por correo, solo aparecen en la bandeja cuando el usuario completa el segundo
+formulario y aplican cambios a la base de datos únicamente después de la aprobación administrativa.
+La pantalla Historial consulta `auditoria` para mostrar los cambios ya almacenados por conjunto.

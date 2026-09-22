@@ -44,6 +44,11 @@ Los formularios de proveedores localizan registros existentes mediante una funci
 exacta por conjunto, tipo de documento y número. Después de verificar el correo, RLS permite leer
 únicamente el proveedor asociado con esa solicitud y bloquea el resto del directorio.
 
+Las solicitudes públicas de mantenimientos y actividades usan funciones de búsqueda exacta para
+actualización o inactivación. Mantenimientos exige proveedor verificado y código del mantenimiento;
+actividades exige código y correo registrado. Después de verificar el correo, RLS solo habilita la
+lectura del registro relacionado con esa solicitud incompleta.
+
 ## Evidencias privadas
 
 Los enlaces de evidencia contienen 256 bits aleatorios. PostgreSQL conserva únicamente SHA-256,

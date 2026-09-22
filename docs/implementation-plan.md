@@ -40,9 +40,16 @@ se programa manualmente. El trabajo diario registra y envía recordatorios sin d
 tokens de evidencia de un solo uso y continúa procesando los demás registros cuando uno falla. Los
 archivos son privados y la aprobación de la evidencia finaliza el mantenimiento en una transacción.
 
+## Cierre de automatización de solicitudes
+
+**Estado:** completado. Las solicitudes públicas ya cubren propietarios, empleados autorizados,
+operadores turísticos, proveedores, mantenimientos y actividades. Cada flujo mantiene la secuencia:
+formulario, verificación por correo, solicitud pendiente, aprobación o rechazo administrativo,
+actualización transaccional del registro, auditoría visible en Historial y notificación al solicitante.
+
 ## Fase 5 — Gestión e informes
 
-Dashboard definitivo, actividades, exportación a Excel y generación de PDF.
+Dashboard definitivo, exportación a Excel y generación de PDF.
 
 ## Fase 6 — Piloto
 

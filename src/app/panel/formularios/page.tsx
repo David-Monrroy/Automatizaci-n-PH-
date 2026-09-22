@@ -26,6 +26,8 @@ export default async function FormulariosPage() {
   const employeeRequestUrl = `${baseUrl}/c/${tenant.slug}/empleados`;
   const operatorRequestUrl = `${baseUrl}/c/${tenant.slug}/operadores`;
   const providerRequestUrl = `${baseUrl}/c/${tenant.slug}/proveedores`;
+  const maintenanceRequestUrl = `${baseUrl}/c/${tenant.slug}/mantenimientos`;
+  const activityRequestUrl = `${baseUrl}/c/${tenant.slug}/actividades`;
 
   return (
     <AppShell active="Formularios" actor={actor}>
@@ -51,7 +53,7 @@ export default async function FormulariosPage() {
             </div>
             <div className="grid min-w-40 grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
-                <p className="text-2xl font-semibold">4</p>
+                <p className="text-2xl font-semibold">6</p>
                 <p className="mt-1 text-xs text-teal-50/80">Disponible</p>
               </div>
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
@@ -87,6 +89,8 @@ export default async function FormulariosPage() {
               title="Proveedores"
               url={providerRequestUrl}
             />
+            <PublicFormLinkCard description="Permite solicitar nuevos mantenimientos, actualizaciones o inactivaciones con verificación del proveedor." kind="maintenance" title="Mantenimientos" url={maintenanceRequestUrl} />
+            <PublicFormLinkCard description="Permite registrar actividades operativas o solicitar cambios para los informes del conjunto." kind="activities" title="Actividades" url={activityRequestUrl} />
           </div>
         </section>
 

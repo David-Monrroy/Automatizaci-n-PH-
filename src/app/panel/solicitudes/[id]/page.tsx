@@ -13,6 +13,7 @@ import {
   UserRound,
   UserRoundCheck,
   UserRoundCog,
+  Wrench,
   XCircle,
   CheckCircle2,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { RequestDecisionPanel } from "@/components/requests/request-decision-pan
 import { Notice } from "@/components/superadmin/notice";
 import { withActorContext } from "@/db/context";
 import {
+  actividadesInforme,
   empleadoAutorizaciones,
   empleadosAutorizados,
   mascotas,
@@ -33,12 +35,15 @@ import {
   propietarios,
   propietarioUnidades,
   proveedores,
+  planesMantenimiento,
   solicitudes,
   unidades,
   vehiculos,
 } from "@/db/schema";
+import { activitySchema, activityStatusLabels } from "@/lib/activities";
 import { employeeRequestProposalSchema, formatAuthorizedDays } from "@/lib/employees";
 import { providerFrequencyLabel, providerRequestProposalSchema } from "@/lib/providers";
+import { maintenanceFrequencyLabel, maintenancePlanSchema } from "@/lib/maintenance";
 import { operatorPersonTypeLabels, operatorRequestProposalSchema } from "@/lib/tourist-operators";
 import {
   REQUEST_OPERATION_LABELS,
@@ -89,6 +94,10 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
     const [currentProvider] = request.tipoInformacion === "PROVEEDOR" && request.registroObjetivoId
       ? await transaction.select().from(proveedores).where(eq(proveedores.id, request.registroObjetivoId)).limit(1)
       : [];
+    const [currentMaintenance] = request.tipoInformacion === "MANTENIMIENTO" && request.registroObjetivoId
+      ? await transaction.select().from(planesMantenimiento).where(eq(planesMantenimiento.id, request.registroObjetivoId)).limit(1) : [];
+    const [currentActivity] = request.tipoInformacion === "ACTIVIDAD_INFORME" && request.registroObjetivoId
+      ? await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, request.registroObjetivoId)).limit(1) : [];
 
     const proposedAuthorizationId = typeof request.datosPropuestos.autorizacionId === "string"
       ? request.datosPropuestos.autorizacionId
@@ -126,7 +135,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
           .limit(1)
       : [];
 
-    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null, currentOperatorManagement: null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null };
+    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null, currentOperatorManagement: null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null, currentMaintenance: currentMaintenance ?? null, currentActivity: currentActivity ?? null };
 
     const apartments = await transaction
       .select({ torre: unidades.torre, codigo: unidades.codigo })
@@ -146,7 +155,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       .from(mascotas)
       .where(and(eq(mascotas.propietarioId, owner.id), eq(mascotas.activo, true)));
 
-    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null, currentOperatorManagement: currentOperatorManagement ?? null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null };
+    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null, currentOperatorManagement: currentOperatorManagement ?? null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null, currentMaintenance: currentMaintenance ?? null, currentActivity: currentActivity ?? null };
   });
 
   if (!data) notFound();
@@ -161,9 +170,15 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const providerProposal = request.tipoInformacion === "PROVEEDOR"
     ? providerRequestProposalSchema.safeParse(request.datosPropuestos)
     : null;
+  const maintenanceProposal = request.tipoInformacion === "MANTENIMIENTO" && request.operacion !== "ELIMINACION" ? maintenancePlanSchema.safeParse(record(request.datosPropuestos.plan)) : null;
+  const activityProposal = request.tipoInformacion === "ACTIVIDAD_INFORME" && request.operacion !== "ELIMINACION" ? activitySchema.safeParse(record(request.datosPropuestos.actividad)) : null;
   const approveAction = approveOwnerRequestAction.bind(null, request.id);
   const rejectAction = rejectOwnerRequestAction.bind(null, request.id);
-  const title = request.tipoInformacion === "PROVEEDOR"
+  const title = request.tipoInformacion === "MANTENIMIENTO"
+    ? request.operacion === "NUEVA" ? "Registrar mantenimiento" : request.operacion === "ACTUALIZACION" ? "Actualizar mantenimiento" : "Inactivar mantenimiento"
+    : request.tipoInformacion === "ACTIVIDAD_INFORME"
+    ? request.operacion === "NUEVA" ? "Registrar actividad" : request.operacion === "ACTUALIZACION" ? "Actualizar actividad" : "Inactivar actividad"
+    : request.tipoInformacion === "PROVEEDOR"
     ? request.operacion === "NUEVA"
       ? "Registrar proveedor"
       : request.operacion === "ACTUALIZACION"
@@ -203,7 +218,9 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
-              {request.tipoInformacion === "PROVEEDOR"
+              {request.tipoInformacion === "MANTENIMIENTO" ? "Revisa la programación, el proveedor y los requisitos de evidencia antes de decidir."
+                : request.tipoInformacion === "ACTIVIDAD_INFORME" ? "Revisa los datos de la actividad que formará parte de los informes."
+                : request.tipoInformacion === "PROVEEDOR"
                 ? "Revisa la identificación, los datos comerciales y el contrato antes de tomar una decisión."
                 : request.tipoInformacion === "EMPLEADO_AUTORIZADO"
                 ? "Revisa el empleado, el apartamento y las condiciones de ingreso antes de tomar una decisión."
@@ -224,7 +241,11 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
 
         <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <main className="min-w-0 space-y-6">
-            {request.tipoInformacion === "PROVEEDOR" ? (
+            {request.tipoInformacion === "MANTENIMIENTO" ? (
+              request.operacion === "ELIMINACION" ? <OperationalDeleteDetail label="Mantenimiento" title={data.currentMaintenance?.elementoServicio} /> : maintenanceProposal?.success ? <MaintenanceRequestDetail proposal={maintenanceProposal.data} /> : <AlertCard text="La información del mantenimiento no tiene un formato válido." />
+            ) : request.tipoInformacion === "ACTIVIDAD_INFORME" ? (
+              request.operacion === "ELIMINACION" ? <OperationalDeleteDetail label="Actividad" title={data.currentActivity?.titulo} /> : activityProposal?.success ? <ActivityRequestDetail proposal={activityProposal.data} /> : <AlertCard text="La información de la actividad no tiene un formato válido." />
+            ) : request.tipoInformacion === "PROVEEDOR" ? (
               providerProposal?.success ? (
                 <ProviderRequestDetail current={data.currentProvider} operation={request.operacion} proposal={providerProposal.data} />
               ) : <AlertCard text="La información del proveedor no tiene un formato válido." />
@@ -410,6 +431,18 @@ function OperatorRequestDetail({
       </section>
     </>
   );
+}
+
+function MaintenanceRequestDetail({ proposal }: { proposal: z.infer<typeof maintenancePlanSchema> }) {
+  return <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6"><SectionTitle icon={<Wrench className="size-5" />} title="Mantenimiento solicitado" /><div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Elemento o servicio" value={proposal.elementoServicio} /><Detail label="Fecha programada" value={displayDate(proposal.fechaProgramada)} /><Detail label="Actividad" value={proposal.actividad} /><Detail label="Frecuencia" value={maintenanceFrequencyLabel(proposal.frecuencia)} /><Detail label="Responsable interno" value={proposal.responsableInterno} /><Detail label="Requiere evidencia" value={proposal.requiereEvidencia ? "Sí" : "No"} /><Detail label="Anticipación" value={`${proposal.diasAnticipacion} días`} /><Detail label="Observaciones" value={display(proposal.observaciones)} /></div></section>;
+}
+
+function ActivityRequestDetail({ proposal }: { proposal: z.infer<typeof activitySchema> }) {
+  return <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6"><SectionTitle icon={<CalendarDays className="size-5" />} title="Actividad solicitada" /><div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Título" value={proposal.titulo} /><Detail label="Fecha" value={displayDate(proposal.fecha)} /><Detail label="Categoría" value={proposal.categoria} /><Detail label="Responsable" value={proposal.responsable} /><Detail label="Estado" value={activityStatusLabels[proposal.estado]} /><Detail label="Descripción" value={proposal.descripcion} /><Detail label="Observaciones" value={display(proposal.observaciones)} /></div></section>;
+}
+
+function OperationalDeleteDetail({ label, title }: { label: string; title?: string | null }) {
+  return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6"><div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 size-5 text-amber-700"/><div><h2 className="font-semibold text-amber-950">{label} que se inactivará</h2><p className="mt-1 text-sm text-amber-800">{title ?? "No fue posible encontrar el registro relacionado."}</p></div></div></section>;
 }
 
 function ProviderRequestDetail({
