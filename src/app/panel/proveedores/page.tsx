@@ -37,7 +37,7 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
     const tenantCondition = eq(proveedores.conjuntoId, actor.conjuntoId!);
     const searchCondition = buscar
       ? or(
-          ilike(proveedores.codigo, `%${buscar}%`),
+          ilike(proveedores.numeroDocumento, `%${buscar}%`),
           ilike(proveedores.nombre, `%${buscar}%`),
           ilike(proveedores.servicio, `%${buscar}%`),
           ilike(proveedores.nombreContacto, `%${buscar}%`),
@@ -103,7 +103,7 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
               className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
               defaultValue={buscar}
               name="buscar"
-              placeholder="Código, empresa, servicio, contacto o correo"
+              placeholder="Documento, empresa, servicio, contacto o correo"
             />
           </label>
           <select
@@ -144,6 +144,7 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
               <thead className="bg-slate-50 text-xs text-slate-600">
                 <tr>
                   <Th>Empresa o proveedor</Th>
+                  <Th>Documento</Th>
                   <Th>Servicio</Th>
                   <Th>Contacto</Th>
                   <Th>Frecuencia</Th>
@@ -159,6 +160,7 @@ export default async function ProveedoresPage({ searchParams }: PageProps) {
                       <p className="font-semibold text-slate-900">{provider.nombre}</p>
                       <p className="mt-1 text-xs text-[var(--muted)]">{provider.correo || provider.telefono || "Sin datos de contacto"}</p>
                     </Td>
+                    <Td>{provider.tipoDocumento && provider.numeroDocumento ? `${provider.tipoDocumento} ${provider.numeroDocumento}` : "Sin registrar"}</Td>
                     <Td>{provider.servicio}</Td>
                     <Td>{provider.nombreContacto || "Sin definir"}</Td>
                     <Td>{providerFrequencyLabel(provider.frecuencia)}</Td>

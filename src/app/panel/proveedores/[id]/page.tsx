@@ -50,7 +50,7 @@ export default async function ProveedorDetailPage({ params, searchParams }: Page
         <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono text-sm font-semibold text-[var(--primary)]">{provider.codigo}</p>
+              <p className="text-sm font-semibold text-[var(--primary)]">{provider.tipoDocumento && provider.numeroDocumento ? `${provider.tipoDocumento} ${provider.numeroDocumento}` : "Documento pendiente"}</p>
               <StatusBadge active={provider.activo} />
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{provider.nombre}</h1>
@@ -73,6 +73,8 @@ export default async function ProveedorDetailPage({ params, searchParams }: Page
               <ProviderForm
                 action={updateAction}
                 initialValues={{
+                  tipoDocumento: provider.tipoDocumento ?? "NIT",
+                  numeroDocumento: provider.numeroDocumento ?? "",
                   nombre: provider.nombre,
                   servicio: provider.servicio,
                   nombreContacto: provider.nombreContacto ?? "",

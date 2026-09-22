@@ -26,11 +26,10 @@ aprobación y rechazo transaccionales; actualización integral de los datos e hi
 
 Empleados autorizados, operadores turísticos y proveedores.
 
-**Estado:** iniciada. Los módulos de proveedores, empleados autorizados y operadores turísticos
-están implementados. Empleados y operadores incluyen gestión interna, relación con propietarios y
-apartamentos, formulario público independiente, verificación por correo, aprobación y rechazo,
-auditoría y aislamiento RLS. El siguiente bloque corresponde a la integración pública de
-proveedores.
+**Estado:** completada. Los tres módulos incluyen gestión interna, formularios públicos
+independientes, verificación por correo, aprobación y rechazo transaccionales, auditoría y
+aislamiento RLS. Empleados y operadores se relacionan con propietarios y apartamentos; proveedores
+se identifican de forma única por documento o NIT dentro de cada conjunto.
 
 ## Fase 4 — Mantenimientos
 

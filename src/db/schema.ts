@@ -468,6 +468,8 @@ export const proveedores = pgTable(
       .notNull()
       .references(() => conjuntos.id, { onDelete: "restrict" }),
     codigo: varchar("codigo", { length: 24 }).notNull(),
+    tipoDocumento: documentTypeEnum("tipo_documento"),
+    numeroDocumento: varchar("numero_documento", { length: 40 }),
     nombre: varchar("nombre", { length: 180 }).notNull(),
     servicio: varchar("servicio", { length: 180 }).notNull(),
     nombreContacto: varchar("nombre_contacto", { length: 180 }),
@@ -484,6 +486,9 @@ export const proveedores = pgTable(
   },
   (table) => [
     uniqueIndex("proveedores_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("proveedores_documento_unique")
+      .on(table.conjuntoId, table.tipoDocumento, table.numeroDocumento)
+      .where(sql`${table.tipoDocumento} is not null and ${table.numeroDocumento} is not null`),
     uniqueIndex("proveedores_conjunto_id_id_unique").on(table.conjuntoId, table.id),
     index("proveedores_conjunto_nombre_idx").on(table.conjuntoId, table.nombre),
     index("proveedores_conjunto_servicio_idx").on(table.conjuntoId, table.servicio),

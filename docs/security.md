@@ -40,6 +40,10 @@ Los códigos se protegen con HMAC-SHA256 usando el secreto del servidor. Vencen 
 cinco intentos y el registro de IP aplica un límite de cinco solicitudes por hora y conjunto. Un campo
 señuelo añade protección básica contra envíos automatizados.
 
+Los formularios de proveedores localizan registros existentes mediante una función de búsqueda
+exacta por conjunto, tipo de documento y número. Después de verificar el correo, RLS permite leer
+únicamente el proveedor asociado con esa solicitud y bloquea el resto del directorio.
+
 ## Pruebas obligatorias
 
 Cada nueva tabla operativa debe demostrar `SELECT`, `INSERT`, `UPDATE` y `DELETE` permitidos y denegados para identidades representativas.

@@ -18,12 +18,15 @@ import {
   operadoresTuristicos,
   propietarios,
   propietarioUnidades,
+  proveedorContadores,
+  proveedores,
   solicitudes,
   unidades,
   vehiculos,
 } from "@/db/schema";
 import type { Actor } from "@/lib/authorization";
 import { employeeRequestProposalSchema } from "@/lib/employees";
+import { normalizeProviderValues, providerRequestProposalSchema } from "@/lib/providers";
 import { requireTenantAdmin } from "@/lib/tenant";
 import { operatorRequestProposalSchema } from "@/lib/tourist-operators";
 
@@ -90,7 +93,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       await lockRequest(transaction, id);
       const [request] = await transaction.select().from(solicitudes).where(eq(solicitudes.id, id)).limit(1);
       if (!request) throw new Error("La solicitud no existe");
-      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO" && request.tipoInformacion !== "OPERADOR_TURISTICO") {
+      if (request.tipoInformacion !== "PROPIETARIO" && request.tipoInformacion !== "EMPLEADO_AUTORIZADO" && request.tipoInformacion !== "OPERADOR_TURISTICO" && request.tipoInformacion !== "PROVEEDOR") {
         throw new Error("Este tipo de solicitud todavía no se puede aprobar");
       }
       if (request.estado !== "PENDIENTE") throw new Error("La solicitud ya fue procesada o todavía no está verificada");
@@ -98,7 +101,9 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
       if (!request.enviadaAt) throw new Error("La solicitud todavía no fue enviada por el usuario");
 
       let ownerId: string;
-      if (request.tipoInformacion === "EMPLEADO_AUTORIZADO") {
+      if (request.tipoInformacion === "PROVEEDOR") {
+        ownerId = await applyProviderRequest(transaction, actor, request.registroObjetivoId, request.operacion, request.datosPropuestos, id);
+      } else if (request.tipoInformacion === "EMPLEADO_AUTORIZADO") {
         if (!request.registroObjetivoId) throw new Error("La solicitud no tiene un propietario relacionado");
         ownerId = request.registroObjetivoId;
         await applyEmployeeRequest(transaction, actor, ownerId, request.operacion, request.datosPropuestos, id);
@@ -140,7 +145,7 @@ export async function approveOwnerRequestAction(requestId: string, formData: For
         registroId: id,
         solicitudId: id,
         datosAnteriores: { estado: "PENDIENTE" },
-        datosNuevos: { estado: "APROBADA", operacion: request.operacion, tipoInformacion: request.tipoInformacion, propietarioId: ownerId },
+        datosNuevos: { estado: "APROBADA", operacion: request.operacion, tipoInformacion: request.tipoInformacion, registroObjetivoId: ownerId },
         ...requestMetadataValue,
       });
       return ownerId;
@@ -472,6 +477,55 @@ async function applyOperatorRequest(
   });
 }
 
+async function applyProviderRequest(
+  transaction: AppTransaction,
+  actor: Actor,
+  targetId: string | null,
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION",
+  rawData: Record<string, unknown>,
+  requestId: string,
+) {
+  const values = providerRequestProposalSchema.parse(rawData);
+
+  if (operation === "ELIMINACION") {
+    const providerId = values.proveedorId ?? targetId;
+    if (!providerId || providerId !== targetId) throw new Error("La solicitud no contiene un proveedor válido");
+    const [existing] = await transaction.select().from(proveedores).where(eq(proveedores.id, providerId)).limit(1);
+    if (!existing) throw new Error("El proveedor relacionado ya no existe");
+    if (!existing.activo) throw new Error("El proveedor ya se encuentra inactivo");
+    const [updated] = await transaction.update(proveedores).set({ activo: false, updatedAt: new Date() }).where(eq(proveedores.id, providerId)).returning();
+    if (!updated) throw new Error("No fue posible inactivar el proveedor");
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "INACTIVAR_PROVEEDOR_DESDE_SOLICITUD", tipoRegistro: "PROVEEDOR", registroId: providerId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: updated });
+    return providerId;
+  }
+
+  if (!values.proveedor) throw new Error("La solicitud no contiene la información completa del proveedor");
+  const normalized = normalizeProviderValues(values.proveedor);
+
+  if (operation === "ACTUALIZACION") {
+    const providerId = values.proveedorId ?? targetId;
+    if (!providerId || providerId !== targetId) throw new Error("La solicitud no contiene un proveedor válido");
+    await transaction.execute(sql`select id from proveedores where id = ${providerId} for update`);
+    const [existing] = await transaction.select().from(proveedores).where(eq(proveedores.id, providerId)).limit(1);
+    if (!existing) throw new Error("El proveedor relacionado ya no existe");
+    const [updated] = await transaction.update(proveedores).set({ ...normalized, activo: true, updatedAt: new Date() }).where(eq(proveedores.id, providerId)).returning();
+    if (!updated) throw new Error("No fue posible actualizar el proveedor");
+    await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "ACTUALIZAR_PROVEEDOR_DESDE_SOLICITUD", tipoRegistro: "PROVEEDOR", registroId: providerId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: updated });
+    return providerId;
+  }
+
+  const lockKey = `${actor.conjuntoId}:${normalized.tipoDocumento}:${normalized.numeroDocumento}`;
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+  const [existing] = await transaction.select({ id: proveedores.id }).from(proveedores).where(and(eq(proveedores.tipoDocumento, normalized.tipoDocumento), eq(proveedores.numeroDocumento, normalized.numeroDocumento))).limit(1);
+  if (existing) throw new Error("Ya existe un proveedor con ese documento o NIT");
+  const [counter] = await transaction.insert(proveedorContadores).values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 }).onConflictDoUpdate({ target: proveedorContadores.conjuntoId, set: { ultimoValor: sql`${proveedorContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: proveedorContadores.ultimoValor });
+  if (!counter) throw new Error("No fue posible generar el código del proveedor");
+  const [created] = await transaction.insert(proveedores).values({ conjuntoId: actor.conjuntoId!, codigo: `PROV-${String(counter.value).padStart(6, "0")}`, ...normalized }).returning();
+  if (!created) throw new Error("No fue posible registrar el proveedor");
+  await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_PROVEEDOR_DESDE_SOLICITUD", tipoRegistro: "PROVEEDOR", registroId: created.id, solicitudId: requestId, datosNuevos: created });
+  return created.id;
+}
+
 async function findOwnerManagement(transaction: AppTransaction, ownerId: string, managementId: string) {
   const [existing] = await transaction
     .select()
@@ -755,7 +809,9 @@ function revalidateDecisionPaths(requestId: string, ownerId?: string) {
   revalidatePath("/panel/propietarios");
   revalidatePath("/panel/empleados");
   revalidatePath("/panel/operadores");
+  revalidatePath("/panel/proveedores");
   if (ownerId) revalidatePath(`/panel/propietarios/${ownerId}`);
+  if (ownerId) revalidatePath(`/panel/proveedores/${ownerId}`);
   revalidatePath("/panel");
 }
 
@@ -768,6 +824,7 @@ function decisionError(error: unknown) {
   const databaseError = findDatabaseError(error);
   if (databaseError?.code === "23505") {
     if (databaseError.constraint?.includes("propietarios_documento")) return "Ya existe un propietario con ese documento";
+    if (databaseError.constraint?.includes("proveedores_documento")) return "Ya existe un proveedor con ese documento o NIT";
     if (databaseError.constraint?.includes("vehiculos_placa")) return "Una de las placas ya está registrada en el conjunto";
     return "Ya existe un registro con esos datos";
   }
@@ -801,6 +858,15 @@ function decisionError(error: unknown) {
     "La gestión no pertenece al propietario relacionado",
     "No fue posible generar el código del operador",
     "No fue posible registrar el operador",
+    "La solicitud no contiene un proveedor válido",
+    "La solicitud no contiene la información completa del proveedor",
+    "El proveedor relacionado ya no existe",
+    "El proveedor ya se encuentra inactivo",
+    "No fue posible inactivar el proveedor",
+    "No fue posible actualizar el proveedor",
+    "Ya existe un proveedor con ese documento o NIT",
+    "No fue posible generar el código del proveedor",
+    "No fue posible registrar el proveedor",
   ]);
   if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
   return "No fue posible procesar la solicitud. Intenta nuevamente";

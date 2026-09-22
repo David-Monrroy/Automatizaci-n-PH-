@@ -31,3 +31,13 @@ export function validOperatorCompletionToken(requestId: string, token: string) {
   const received = Buffer.from(token, "hex");
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
+
+export function providerCompletionToken(requestId: string) {
+  return createHmac("sha256", env.BETTER_AUTH_SECRET).update(`complete-provider:${requestId}`).digest("hex");
+}
+
+export function validProviderCompletionToken(requestId: string, token: string) {
+  const expected = Buffer.from(providerCompletionToken(requestId), "hex");
+  const received = Buffer.from(token, "hex");
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}

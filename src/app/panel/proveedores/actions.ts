@@ -9,54 +9,18 @@ import { z } from "zod";
 import { withActorContext, type AppTransaction } from "@/db/context";
 import { auditoria, proveedorContadores, proveedores } from "@/db/schema";
 import type { Actor } from "@/lib/authorization";
-import { providerFrequencies } from "@/lib/providers";
+import { normalizeProviderValues, providerSchema } from "@/lib/providers";
 import { requireTenantAdmin } from "@/lib/tenant";
 
 const uuidSchema = z.uuid("El proveedor no es válido");
-const dateSchema = z.union([
-  z.iso.date("La fecha no es válida"),
-  z.literal(""),
-]);
-
-const providerSchema = z
-  .object({
-    nombre: z.string().trim().min(2, "Escribe el nombre de la empresa o proveedor").max(180),
-    servicio: z.string().trim().min(2, "Escribe el servicio que presta").max(180),
-    nombreContacto: z.string().trim().max(180),
-    cargoContacto: z.string().trim().max(120),
-    correo: z.union([z.email("El correo no es válido").max(320), z.literal("")]),
-    telefono: z.string().trim().max(40),
-    frecuencia: z.union([z.enum(providerFrequencies), z.literal("")]),
-    requiereContrato: z.boolean(),
-    fechaInicioContrato: dateSchema,
-    fechaFinContrato: dateSchema,
-    observaciones: z.string().trim().max(2000),
-  })
-  .superRefine((data, context) => {
-    if (
-      data.requiereContrato &&
-      data.fechaInicioContrato &&
-      data.fechaFinContrato &&
-      data.fechaFinContrato < data.fechaInicioContrato
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "La fecha final del contrato debe ser posterior a la fecha inicial",
-        path: ["fechaFinContrato"],
-      });
-    }
-  });
-
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "");
 }
 
-function optional(value: string) {
-  return value || null;
-}
-
 function parseProvider(formData: FormData) {
   const parsed = providerSchema.parse({
+    tipoDocumento: field(formData, "tipoDocumento"),
+    numeroDocumento: field(formData, "numeroDocumento").toUpperCase(),
     nombre: field(formData, "nombre"),
     servicio: field(formData, "servicio"),
     nombreContacto: field(formData, "nombreContacto"),
@@ -70,19 +34,7 @@ function parseProvider(formData: FormData) {
     observaciones: field(formData, "observaciones"),
   });
 
-  return {
-    nombre: parsed.nombre,
-    servicio: parsed.servicio,
-    nombreContacto: optional(parsed.nombreContacto),
-    cargoContacto: optional(parsed.cargoContacto),
-    correo: optional(parsed.correo),
-    telefono: optional(parsed.telefono),
-    frecuencia: optional(parsed.frecuencia),
-    requiereContrato: parsed.requiereContrato,
-    fechaInicioContrato: parsed.requiereContrato ? optional(parsed.fechaInicioContrato) : null,
-    fechaFinContrato: parsed.requiereContrato ? optional(parsed.fechaFinContrato) : null,
-    observaciones: optional(parsed.observaciones),
-  };
+  return normalizeProviderValues(parsed);
 }
 
 function detailPath(providerId: string) {
@@ -117,7 +69,7 @@ function errorMessage(error: unknown) {
     return error.issues[0]?.message ?? "Revisa la información del formulario";
   }
   const databaseError = findDatabaseError(error);
-  if (databaseError?.code === "23505") return "Ya existe un proveedor con ese código";
+  if (databaseError?.code === "23505") return databaseError.constraint?.includes("documento") ? "Ya existe un proveedor con ese documento o NIT" : "Ya existe un proveedor con ese código";
   if (databaseError?.code === "23514") return "Revisa las fechas del contrato";
   if (databaseError?.code === "42501") return "No tienes permiso para realizar esta acción";
   if (error instanceof Error && error.message === "El proveedor no existe") return error.message;

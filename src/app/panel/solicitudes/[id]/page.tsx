@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import {
   ArrowLeft,
   ArrowRight,
+  BriefcaseBusiness,
   Building2,
   CalendarDays,
   Car,
@@ -31,11 +32,13 @@ import {
   operadoresTuristicos,
   propietarios,
   propietarioUnidades,
+  proveedores,
   solicitudes,
   unidades,
   vehiculos,
 } from "@/db/schema";
 import { employeeRequestProposalSchema, formatAuthorizedDays } from "@/lib/employees";
+import { providerFrequencyLabel, providerRequestProposalSchema } from "@/lib/providers";
 import { operatorPersonTypeLabels, operatorRequestProposalSchema } from "@/lib/tourist-operators";
 import {
   REQUEST_OPERATION_LABELS,
@@ -83,6 +86,10 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       ? await transaction.select().from(propietarios).where(eq(propietarios.id, request.registroObjetivoId)).limit(1)
       : [];
 
+    const [currentProvider] = request.tipoInformacion === "PROVEEDOR" && request.registroObjetivoId
+      ? await transaction.select().from(proveedores).where(eq(proveedores.id, request.registroObjetivoId)).limit(1)
+      : [];
+
     const proposedAuthorizationId = typeof request.datosPropuestos.autorizacionId === "string"
       ? request.datosPropuestos.autorizacionId
       : null;
@@ -119,7 +126,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
           .limit(1)
       : [];
 
-    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null, currentOperatorManagement: null, proposedOperatorUnit: proposedOperatorUnit ?? null };
+    if (!owner) return { request, owner: null, apartments: [], vehicles: [], pets: [], currentEmployeeAuthorization: null, currentOperatorManagement: null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null };
 
     const apartments = await transaction
       .select({ torre: unidades.torre, codigo: unidades.codigo })
@@ -139,7 +146,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
       .from(mascotas)
       .where(and(eq(mascotas.propietarioId, owner.id), eq(mascotas.activo, true)));
 
-    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null, currentOperatorManagement: currentOperatorManagement ?? null, proposedOperatorUnit: proposedOperatorUnit ?? null };
+    return { request, owner, apartments, vehicles: ownerVehicles, pets: ownerPets, currentEmployeeAuthorization: currentEmployeeAuthorization ?? null, currentOperatorManagement: currentOperatorManagement ?? null, proposedOperatorUnit: proposedOperatorUnit ?? null, currentProvider: currentProvider ?? null };
   });
 
   if (!data) notFound();
@@ -151,9 +158,18 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const operatorProposal = request.tipoInformacion === "OPERADOR_TURISTICO"
     ? operatorRequestProposalSchema.safeParse(request.datosPropuestos)
     : null;
+  const providerProposal = request.tipoInformacion === "PROVEEDOR"
+    ? providerRequestProposalSchema.safeParse(request.datosPropuestos)
+    : null;
   const approveAction = approveOwnerRequestAction.bind(null, request.id);
   const rejectAction = rejectOwnerRequestAction.bind(null, request.id);
-  const title = request.tipoInformacion === "EMPLEADO_AUTORIZADO"
+  const title = request.tipoInformacion === "PROVEEDOR"
+    ? request.operacion === "NUEVA"
+      ? "Registrar proveedor"
+      : request.operacion === "ACTUALIZACION"
+        ? "Actualizar proveedor"
+        : "Inactivar proveedor"
+    : request.tipoInformacion === "EMPLEADO_AUTORIZADO"
     ? request.operacion === "NUEVA"
       ? "Autorizar nuevo empleado"
       : request.operacion === "ACTUALIZACION"
@@ -187,7 +203,9 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
-              {request.tipoInformacion === "EMPLEADO_AUTORIZADO"
+              {request.tipoInformacion === "PROVEEDOR"
+                ? "Revisa la identificación, los datos comerciales y el contrato antes de tomar una decisión."
+                : request.tipoInformacion === "EMPLEADO_AUTORIZADO"
                 ? "Revisa el empleado, el apartamento y las condiciones de ingreso antes de tomar una decisión."
                 : request.tipoInformacion === "OPERADOR_TURISTICO"
                   ? "Revisa el operador, el propietario y el apartamento antes de tomar una decisión."
@@ -206,7 +224,11 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
 
         <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <main className="min-w-0 space-y-6">
-            {request.tipoInformacion === "EMPLEADO_AUTORIZADO" ? (
+            {request.tipoInformacion === "PROVEEDOR" ? (
+              providerProposal?.success ? (
+                <ProviderRequestDetail current={data.currentProvider} operation={request.operacion} proposal={providerProposal.data} />
+              ) : <AlertCard text="La información del proveedor no tiene un formato válido." />
+            ) : request.tipoInformacion === "EMPLEADO_AUTORIZADO" ? (
               employeeProposal?.success ? (
                 <EmployeeRequestDetail
                   current={data.currentEmployeeAuthorization}
@@ -388,6 +410,61 @@ function OperatorRequestDetail({
       </section>
     </>
   );
+}
+
+function ProviderRequestDetail({
+  operation,
+  proposal,
+  current,
+}: {
+  operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION";
+  proposal: z.infer<typeof providerRequestProposalSchema>;
+  current: typeof proveedores.$inferSelect | null;
+}) {
+  if (operation === "ELIMINACION") {
+    if (!current) return <AlertCard text="No fue posible encontrar el proveedor que se solicita inactivar." />;
+    return (
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
+        <div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 size-5 shrink-0 text-amber-700" /><div><h2 className="font-semibold text-amber-950">Proveedor que se inactivará</h2><p className="mt-1 text-sm text-amber-800">El registro se conservará en el historial.</p></div></div>
+        <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Proveedor" value={current.nombre} /><Detail label="Documento" value={providerDocument(current)} /><Detail label="Servicio" value={current.servicio} /><Detail label="Correo" value={display(current.correo)} /><Detail label="Teléfono" value={display(current.telefono)} /><Detail label="Frecuencia" value={providerFrequencyLabel(current.frecuencia)} /></div>
+      </section>
+    );
+  }
+  if (!proposal.proveedor) return <AlertCard text="La solicitud no contiene todos los datos del proveedor." />;
+  const proposed = proposal.proveedor;
+  if (operation === "ACTUALIZACION" && current) {
+    const changes: ChangeRow[] = [];
+    addChange(changes, "Documento", providerDocument(current), `${proposed.tipoDocumento} ${proposed.numeroDocumento}`);
+    addChange(changes, "Proveedor", current.nombre, proposed.nombre);
+    addChange(changes, "Servicio", current.servicio, proposed.servicio);
+    addChange(changes, "Contacto", current.nombreContacto, proposed.nombreContacto);
+    addChange(changes, "Cargo", current.cargoContacto, proposed.cargoContacto);
+    addChange(changes, "Correo", current.correo, proposed.correo);
+    addChange(changes, "Teléfono", current.telefono, proposed.telefono);
+    addChange(changes, "Frecuencia", providerFrequencyLabel(current.frecuencia), providerFrequencyLabel(proposed.frecuencia));
+    addChange(changes, "Contrato", providerContract(current.requiereContrato, current.fechaInicioContrato, current.fechaFinContrato), providerContract(proposed.requiereContrato, proposed.fechaInicioContrato, proposed.fechaFinContrato));
+    addChange(changes, "Observaciones", current.observaciones, proposed.observaciones);
+    return <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white"><div className="border-b border-[var(--line)] p-5 sm:p-6"><h2 className="font-semibold">Cambios solicitados</h2><p className="mt-1 text-sm text-[var(--muted)]">Solo se muestran los datos que cambiarían.</p></div>{changes.length ? <div className="divide-y divide-[var(--line)]">{changes.map((change) => <ChangeComparison change={change} key={change.label} />)}</div> : <div className="p-5 sm:p-6"><AlertCard text="La solicitud no contiene cambios diferentes a la información actual." /></div>}</section>;
+  }
+  return (
+    <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6">
+      <SectionTitle icon={<BriefcaseBusiness className="size-5" />} title="Proveedor solicitado" />
+      <div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Proveedor" value={proposed.nombre} /><Detail label="Documento" value={`${proposed.tipoDocumento} ${proposed.numeroDocumento}`} /><Detail label="Servicio" value={proposed.servicio} /><Detail label="Contacto" value={display(proposed.nombreContacto)} /><Detail label="Cargo" value={display(proposed.cargoContacto)} /><Detail label="Correo" value={display(proposed.correo)} /><Detail label="Teléfono" value={display(proposed.telefono)} /><Detail label="Frecuencia" value={providerFrequencyLabel(proposed.frecuencia)} /><Detail label="Contrato" value={providerContract(proposed.requiereContrato, proposed.fechaInicioContrato, proposed.fechaFinContrato)} /></div>
+      {proposed.observaciones ? <div className="mt-5 border-t border-[var(--line)] pt-5"><Detail label="Observaciones" value={proposed.observaciones} /></div> : null}
+    </section>
+  );
+}
+
+function providerDocument(provider: { tipoDocumento: string | null; numeroDocumento: string | null }) {
+  return provider.tipoDocumento && provider.numeroDocumento ? `${provider.tipoDocumento} ${provider.numeroDocumento}` : "Sin registrar";
+}
+
+function providerContract(required: boolean, start: string | null | undefined, end: string | null | undefined) {
+  if (!required) return "No requiere";
+  if (start && end) return `${displayDate(start)} – ${displayDate(end)}`;
+  if (start) return `Desde ${displayDate(start)}`;
+  if (end) return `Hasta ${displayDate(end)}`;
+  return "Requerido, sin fechas";
 }
 
 function NewOwnerRequest({ proposal }: { proposal: StructuredProposal }) {

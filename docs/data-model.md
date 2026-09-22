@@ -79,3 +79,15 @@ El formulario `/c/{slug}/empleados` identifica al propietario por documento, env
 correo que ya está registrado y solo después permite consultar sus apartamentos y autorizaciones.
 La solicitud permanece fuera de la bandeja administrativa hasta que el segundo formulario se envía
 completamente.
+
+## Fase 3 — operadores turísticos y proveedores
+
+- `operadores_turisticos` conserva la identidad del operador y `operador_gestiones` lo relaciona
+  con el propietario y apartamento responsables.
+- `proveedores` conserva identificación por documento o NIT, servicio, contacto, frecuencia y
+  vigencia contractual.
+- Los formularios `/c/{slug}/operadores` y `/c/{slug}/proveedores` verifican el correo antes de
+  permitir el envío definitivo. Las propuestas solo modifican los registros cuando el administrador
+  las aprueba.
+- En proveedores, una función de búsqueda exacta devuelve únicamente los datos mínimos necesarios
+  para iniciar la verificación; el directorio completo nunca queda visible en contexto público.

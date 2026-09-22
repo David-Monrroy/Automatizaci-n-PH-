@@ -14,7 +14,10 @@ const ids = {
   tenantA: randomUUID(),
   tenantB: randomUUID(),
   providerA: randomUUID(),
+  providerAOther: randomUUID(),
   providerB: randomUUID(),
+  requestA: randomUUID(),
+  requestNew: randomUUID(),
 };
 
 async function beginAs(client: PoolClient, role: "ADMIN_CONJUNTO" | "SUPERADMIN", userId: string, tenantId = "") {
@@ -22,6 +25,15 @@ async function beginAs(client: PoolClient, role: "ADMIN_CONJUNTO" | "SUPERADMIN"
   await client.query(
     "select set_config('app.current_user_id', $1, true), set_config('app.current_tenant_id', $2, true), set_config('app.current_role', $3, true)",
     [userId, tenantId, role],
+  );
+  await client.query("set local role app_runtime");
+}
+
+async function beginPublic(client: PoolClient, tenantId: string, requestId = "") {
+  await client.query("begin");
+  await client.query(
+    "select set_config('app.current_user_id', '', true), set_config('app.current_tenant_id', $1, true), set_config('app.current_role', 'PUBLICO', true), set_config('app.current_request_id', $2, true)",
+    [tenantId, requestId],
   );
   await client.query("set local role app_runtime");
 }
@@ -45,13 +57,18 @@ describe("aislamiento de proveedores", () => {
       [ids.adminA, ids.tenantA, ids.adminB, ids.tenantB],
     );
     await pool.query(
-      "insert into proveedores (id, conjunto_id, codigo, nombre, servicio) values ($1, $2, 'PROV-000001', 'Proveedor A', 'Ascensores'), ($3, $4, 'PROV-000001', 'Proveedor B', 'Piscina')",
-      [ids.providerA, ids.tenantA, ids.providerB, ids.tenantB],
+      "insert into proveedores (id, conjunto_id, codigo, tipo_documento, numero_documento, nombre, servicio, correo) values ($1, $2, 'PROV-000001', 'NIT', 'PROV-A', 'Proveedor A', 'Ascensores', 'provider-a@test.local'), ($3, $2, 'PROV-000002', 'NIT', 'PROV-A-OTHER', 'Proveedor A Otro', 'Jardinería', 'provider-a-other@test.local'), ($4, $5, 'PROV-000001', 'NIT', 'PROV-B', 'Proveedor B', 'Piscina', 'provider-b@test.local')",
+      [ids.providerA, ids.tenantA, ids.providerAOther, ids.providerB, ids.tenantB],
+    );
+    await pool.query(
+      "insert into solicitudes (id, conjunto_id, codigo, operacion, tipo_informacion, estado, solicitante_nombre, solicitante_correo, registro_objetivo_id, correo_verificado_at) values ($1, $2, 'SOL-PROV-1', 'ACTUALIZACION', 'PROVEEDOR', 'PENDIENTE_VERIFICACION', 'Proveedor A', 'provider-a@test.local', $3, now()), ($4, $2, 'SOL-PROV-2', 'NUEVA', 'PROVEEDOR', 'PENDIENTE_VERIFICACION', 'Proveedor nuevo', 'nuevo@test.local', null, now())",
+      [ids.requestA, ids.tenantA, ids.providerA, ids.requestNew],
     );
   });
 
   afterAll(async () => {
-    await pool.query("delete from proveedores where id = any($1::uuid[])", [[ids.providerA, ids.providerB]]);
+    await pool.query("delete from solicitudes where id = any($1::uuid[])", [[ids.requestA, ids.requestNew]]);
+    await pool.query("delete from proveedores where id = any($1::uuid[])", [[ids.providerA, ids.providerAOther, ids.providerB]]);
     await pool.query("delete from proveedor_contadores where conjunto_id = any($1::uuid[])", [[ids.tenantA, ids.tenantB]]);
     await pool.query("delete from usuario_conjuntos where user_id = any($1::uuid[])", [[ids.adminA, ids.adminB]]);
     await pool.query("delete from perfiles where user_id = any($1::uuid[])", [[ids.adminA, ids.adminB, ids.superadmin]]);
@@ -123,6 +140,48 @@ describe("aislamiento de proveedores", () => {
     } finally {
       client.release();
     }
+  });
+
+  it("permite una búsqueda pública exacta sin exponer el directorio", async () => {
+    const client = await pool.connect();
+    try {
+      await beginPublic(client, ids.tenantA);
+      const lookup = await client.query<{ id: string }>("select id from buscar_proveedor_publico('NIT', 'PROV-A')");
+      const visible = await client.query<{ id: string }>("select id from proveedores");
+      expect(lookup.rows).toEqual([{ id: ids.providerA }]);
+      expect(visible.rows).toEqual([]);
+      await client.query("rollback");
+    } finally { client.release(); }
+  });
+
+  it("el público verificado solo consulta el proveedor objetivo de su solicitud", async () => {
+    const client = await pool.connect();
+    try {
+      await beginPublic(client, ids.tenantA, ids.requestA);
+      const result = await client.query<{ id: string }>("select id from proveedores");
+      expect(result.rows).toEqual([{ id: ids.providerA }]);
+      await client.query("rollback");
+    } finally { client.release(); }
+  });
+
+  it("una solicitud nueva no obtiene acceso a proveedores existentes", async () => {
+    const client = await pool.connect();
+    try {
+      await beginPublic(client, ids.tenantA, ids.requestNew);
+      const result = await client.query<{ id: string }>("select id from proveedores");
+      expect(result.rows).toEqual([]);
+      await client.query("rollback");
+    } finally { client.release(); }
+  });
+
+  it("permite enviar una solicitud pública verificada de proveedor", async () => {
+    const client = await pool.connect();
+    try {
+      await beginPublic(client, ids.tenantA, ids.requestA);
+      const result = await client.query("update solicitudes set estado = 'PENDIENTE', enviada_at = now(), updated_at = now() where id = $1", [ids.requestA]);
+      expect(result.rowCount).toBe(1);
+      await client.query("rollback");
+    } finally { client.release(); }
   });
 
   it("permite al superadministrador consultar proveedores globalmente", async () => {

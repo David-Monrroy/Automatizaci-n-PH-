@@ -3,9 +3,11 @@
 import { useState } from "react";
 
 import { SubmitButton } from "@/components/forms/submit-button";
-import { providerFrequencies, providerFrequencyLabels } from "@/lib/providers";
+import { providerDocumentTypes, providerFrequencies, providerFrequencyLabels } from "@/lib/providers";
 
 export type ProviderFormValues = {
+  tipoDocumento: (typeof providerDocumentTypes)[number];
+  numeroDocumento: string;
   nombre: string;
   servicio: string;
   nombreContacto: string;
@@ -20,6 +22,8 @@ export type ProviderFormValues = {
 };
 
 const emptyValues: ProviderFormValues = {
+  tipoDocumento: "NIT",
+  numeroDocumento: "",
   nombre: "",
   servicio: "",
   nombreContacto: "",
@@ -46,6 +50,13 @@ export function ProviderForm({
 
   return (
     <form action={action} className="grid gap-4 md:grid-cols-2">
+      <label className="space-y-2 text-sm font-medium">
+        <span>Tipo de documento o NIT</span>
+        <select className="h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none focus:border-[var(--primary)] focus:ring-3 focus:ring-teal-100" defaultValue={initialValues.tipoDocumento} name="tipoDocumento">
+          {providerDocumentTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+        </select>
+      </label>
+      <Field defaultValue={initialValues.numeroDocumento} label="Número de documento o NIT" maxLength={40} name="numeroDocumento" required />
       <Field
         defaultValue={initialValues.nombre}
         label="Empresa o proveedor"
