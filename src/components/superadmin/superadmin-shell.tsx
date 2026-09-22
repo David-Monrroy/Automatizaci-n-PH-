@@ -25,7 +25,7 @@ export function SuperadminShell({
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen min-w-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
+    <div className="min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
       <aside className="subtle-scrollbar border-b border-[var(--line)] bg-white p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
         <div className="flex items-center justify-between gap-4 lg:block">
           <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">

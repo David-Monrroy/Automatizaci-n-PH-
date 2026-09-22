@@ -44,7 +44,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen min-w-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
+    <div className="min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
       <aside className="subtle-scrollbar hidden border-r border-[var(--line)] bg-white p-5 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
         <div className="flex items-center gap-3 px-2 py-2">
           <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
