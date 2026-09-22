@@ -26,8 +26,8 @@ const navigation = [
   { label: "Empleados autorizados", icon: UserRoundCheck, href: "/panel/empleados" },
   { label: "Operadores turísticos", icon: UserRoundCog, href: "/panel/operadores" },
   { label: "Proveedores", icon: BriefcaseBusiness, href: "/panel/proveedores" },
-  { label: "Mantenimientos", icon: Wrench },
-  { label: "Evidencias", icon: FileCheck2 },
+  { label: "Mantenimientos", icon: Wrench, href: "/panel/mantenimientos" },
+  { label: "Evidencias", icon: FileCheck2, href: "/panel/evidencias" },
   { label: "Historial", icon: History },
   { label: "Configuración", icon: Settings },
 ];

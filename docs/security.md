@@ -44,6 +44,16 @@ Los formularios de proveedores localizan registros existentes mediante una funci
 exacta por conjunto, tipo de documento y número. Después de verificar el correo, RLS permite leer
 únicamente el proveedor asociado con esa solicitud y bloquea el resto del directorio.
 
+## Evidencias privadas
+
+Los enlaces de evidencia contienen 256 bits aleatorios. PostgreSQL conserva únicamente SHA-256,
+fecha de expiración, uso y revocación. La función pública valida el token y habilita una sola
+ejecución dentro del conjunto indicado por el enlace.
+
+Los archivos aceptados son PDF, JPG, PNG y WebP, con máximo 10 MB. El servidor valida MIME y firma
+binaria. En producción se almacenan en un bucket S3 privado; la descarga exige sesión administrativa
+y vuelve a aplicar RLS. En desarrollo se usa `.local-storage`, excluido de Git.
+
 ## Pruebas obligatorias
 
 Cada nueva tabla operativa debe demostrar `SELECT`, `INSERT`, `UPDATE` y `DELETE` permitidos y denegados para identidades representativas.

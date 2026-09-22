@@ -15,11 +15,13 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "jobs:maintenance-reminders": "tsx scripts/process-maintenance-reminders.ts",
     "test": "vitest run tests/unit",
     "test:watch": "vitest",
     "test:db": "vitest run tests/integration"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1137.0",
     "@better-auth/drizzle-adapter": "^1.7.5",
     "better-auth": "^1.7.5",
     "clsx": "^2.1.1",

@@ -11,6 +11,8 @@ Aplicación web para un único cliente que administra varios conjuntos residenci
   verificación por correo, aprobación, rechazo y auditoría.
 - Fase 3: completada; proveedores, empleados autorizados y operadores turísticos incluyen gestión
   interna, solicitudes públicas verificadas, aprobación, rechazo, auditoría y aislamiento por conjunto.
+- Fase 4: completada; incluye planes y ejecuciones de mantenimiento, recordatorios idempotentes,
+  enlaces de evidencia de un solo uso, archivos privados y revisión transaccional.
 - GitHub y Railway: pendientes hasta contar con las cuentas y los proyectos remotos.
 
 ## Requisitos locales

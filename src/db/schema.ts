@@ -56,6 +56,24 @@ export const requestStatusEnum = pgEnum("request_status", [
   "RECHAZADA",
 ]);
 
+export const maintenanceStatusEnum = pgEnum("maintenance_status", [
+  "PENDIENTE",
+  "EN_CURSO",
+  "FINALIZADA",
+  "CANCELADA",
+  "VENCIDA",
+]);
+
+export const maintenanceValidationStatusEnum = pgEnum("maintenance_validation_status", [
+  "NO_REQUERIDA",
+  "PENDIENTE",
+  "APROBADA",
+  "RECHAZADA",
+]);
+
+export const evidenceStatusEnum = pgEnum("evidence_status", ["PENDIENTE", "APROBADA", "RECHAZADA"]);
+export const notificationStatusEnum = pgEnum("notification_status", ["PENDIENTE", "ENVIADA", "ERROR"]);
+
 export const users = pgTable(
   "users",
   {
@@ -506,6 +524,140 @@ export const proveedorContadores = pgTable("proveedor_contadores", {
   ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const planesMantenimiento = pgTable(
+  "planes_mantenimiento",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull().references(() => conjuntos.id, { onDelete: "restrict" }),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    elementoServicio: varchar("elemento_servicio", { length: 180 }).notNull(),
+    actividad: text("actividad").notNull(),
+    proveedorId: uuid("proveedor_id"),
+    frecuencia: varchar("frecuencia", { length: 80 }),
+    responsableInterno: varchar("responsable_interno", { length: 180 }).notNull(),
+    requiereEvidencia: boolean("requiere_evidencia").default(true).notNull(),
+    diasAnticipacion: integer("dias_anticipacion").default(3).notNull(),
+    observaciones: text("observaciones"),
+    activo: boolean("activo").default(true).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("planes_mantenimiento_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("planes_mantenimiento_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    foreignKey({ columns: [table.conjuntoId, table.proveedorId], foreignColumns: [proveedores.conjuntoId, proveedores.id], name: "planes_mantenimiento_proveedor_fk" }).onDelete("restrict"),
+    index("planes_mantenimiento_conjunto_activo_idx").on(table.conjuntoId, table.activo),
+    check("planes_mantenimiento_anticipacion_check", sql`${table.diasAnticipacion} between 0 and 365`),
+  ],
+);
+
+export const mantenimientoEjecuciones = pgTable(
+  "mantenimiento_ejecuciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    planId: uuid("plan_id").notNull(),
+    fechaProgramada: date("fecha_programada").notNull(),
+    fechaRecordatorio: date("fecha_recordatorio").notNull(),
+    fechaEjecucion: date("fecha_ejecucion"),
+    estado: maintenanceStatusEnum("estado").default("PENDIENTE").notNull(),
+    estadoValidacion: maintenanceValidationStatusEnum("estado_validacion").default("PENDIENTE").notNull(),
+    observaciones: text("observaciones"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("mantenimiento_ejecuciones_plan_fecha_unique").on(table.planId, table.fechaProgramada),
+    uniqueIndex("mantenimiento_ejecuciones_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    foreignKey({ columns: [table.conjuntoId, table.planId], foreignColumns: [planesMantenimiento.conjuntoId, planesMantenimiento.id], name: "mantenimiento_ejecuciones_plan_fk" }).onDelete("restrict"),
+    index("mantenimiento_ejecuciones_conjunto_estado_fecha_idx").on(table.conjuntoId, table.estado, table.fechaProgramada),
+    index("mantenimiento_ejecuciones_recordatorio_idx").on(table.fechaRecordatorio, table.estado),
+  ],
+);
+
+export const mantenimientoContadores = pgTable("mantenimiento_contadores", {
+  conjuntoId: uuid("conjunto_id").primaryKey().references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const evidenciasMantenimiento = pgTable(
+  "evidencias_mantenimiento",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    ejecucionId: uuid("ejecucion_id").notNull(),
+    codigo: varchar("codigo", { length: 24 }).notNull(),
+    actividadRealizada: text("actividad_realizada").notNull(),
+    fechaEjecucion: date("fecha_ejecucion").notNull(),
+    tipoEvidencia: varchar("tipo_evidencia", { length: 80 }).notNull(),
+    storageKey: text("storage_key").notNull(),
+    nombreArchivo: varchar("nombre_archivo", { length: 255 }).notNull(),
+    mimeType: varchar("mime_type", { length: 120 }).notNull(),
+    tamanoBytes: bigint("tamano_bytes", { mode: "number" }).notNull(),
+    observaciones: text("observaciones"),
+    estado: evidenceStatusEnum("estado").default("PENDIENTE").notNull(),
+    revisadoPor: uuid("revisado_por").references(() => users.id, { onDelete: "restrict" }),
+    revisadoAt: timestamp("revisado_at", { withTimezone: true }),
+    motivoRevision: text("motivo_revision"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("evidencias_mantenimiento_conjunto_codigo_unique").on(table.conjuntoId, table.codigo),
+    uniqueIndex("evidencias_mantenimiento_conjunto_id_id_unique").on(table.conjuntoId, table.id),
+    uniqueIndex("evidencias_mantenimiento_ejecucion_pendiente_unique").on(table.ejecucionId).where(sql`${table.estado} = 'PENDIENTE'`),
+    foreignKey({ columns: [table.conjuntoId, table.ejecucionId], foreignColumns: [mantenimientoEjecuciones.conjuntoId, mantenimientoEjecuciones.id], name: "evidencias_mantenimiento_ejecucion_fk" }).onDelete("restrict"),
+    index("evidencias_mantenimiento_conjunto_estado_idx").on(table.conjuntoId, table.estado, table.createdAt),
+    check("evidencias_mantenimiento_tamano_check", sql`${table.tamanoBytes} > 0 and ${table.tamanoBytes} <= 10485760`),
+  ],
+);
+
+export const evidenciaContadores = pgTable("evidencia_contadores", {
+  conjuntoId: uuid("conjunto_id").primaryKey().references(() => conjuntos.id, { onDelete: "restrict" }),
+  ultimoValor: bigint("ultimo_valor", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const evidenciaTokens = pgTable(
+  "evidencia_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    ejecucionId: uuid("ejecucion_id").notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    expiraAt: timestamp("expira_at", { withTimezone: true }).notNull(),
+    usadoAt: timestamp("usado_at", { withTimezone: true }),
+    revocadoAt: timestamp("revocado_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("evidencia_tokens_hash_unique").on(table.tokenHash),
+    foreignKey({ columns: [table.conjuntoId, table.ejecucionId], foreignColumns: [mantenimientoEjecuciones.conjuntoId, mantenimientoEjecuciones.id], name: "evidencia_tokens_ejecucion_fk" }).onDelete("restrict"),
+    index("evidencia_tokens_ejecucion_idx").on(table.ejecucionId, table.expiraAt),
+  ],
+);
+
+export const notificaciones = pgTable(
+  "notificaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    ejecucionId: uuid("ejecucion_id").notNull(),
+    tipo: varchar("tipo", { length: 80 }).notNull(),
+    destinatario: varchar("destinatario", { length: 320 }),
+    estado: notificationStatusEnum("estado").default("PENDIENTE").notNull(),
+    intentos: integer("intentos").default(0).notNull(),
+    ultimoIntentoAt: timestamp("ultimo_intento_at", { withTimezone: true }),
+    enviadaAt: timestamp("enviada_at", { withTimezone: true }),
+    proveedorMensajeId: varchar("proveedor_mensaje_id", { length: 160 }),
+    error: text("error"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("notificaciones_ejecucion_tipo_unique").on(table.ejecucionId, table.tipo),
+    foreignKey({ columns: [table.conjuntoId, table.ejecucionId], foreignColumns: [mantenimientoEjecuciones.conjuntoId, mantenimientoEjecuciones.id], name: "notificaciones_ejecucion_fk" }).onDelete("restrict"),
+    index("notificaciones_conjunto_estado_idx").on(table.conjuntoId, table.estado, table.createdAt),
+  ],
+);
 
 export const solicitudes = pgTable(
   "solicitudes",

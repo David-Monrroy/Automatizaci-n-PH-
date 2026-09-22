@@ -14,6 +14,9 @@ El sistema es un monolito modular: una aplicación Next.js contiene la interfaz 
 
 Los trabajos programados utilizarán el mismo repositorio con comandos de inicio distintos. Redis no forma parte de la arquitectura inicial; la tabla de salida de PostgreSQL será suficiente para el volumen previsto.
 
+El recordatorio diario ejecuta `npm run jobs:maintenance-reminders`. En Railway debe configurarse
+como un servicio Cron separado con horario `0 12 * * *`, equivalente a las 7:00 a. m. de Bogotá.
+
 ## Módulos
 
 - Acceso y sesiones.

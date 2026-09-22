@@ -83,6 +83,28 @@ export async function notifyAdministration(values: {
   });
 }
 
+export function maintenanceReminderEmail(values: {
+  to: string;
+  tenantName: string;
+  maintenanceCode: string;
+  element: string;
+  activity: string;
+  scheduledDate: string;
+  executionId: string;
+  evidenceUrl?: string;
+  idempotencyKey?: string;
+}) {
+  const action = values.evidenceUrl ? ` Registra la evidencia en ${values.evidenceUrl}` : "";
+  const button = values.evidenceUrl ? `<p style="margin-top:24px"><a href="${escapeHtml(values.evidenceUrl)}" style="background:#0c6767;color:white;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:600">Registrar evidencia</a></p>` : "";
+  return sendEmail({
+    to: values.to,
+    subject: `Recordatorio de mantenimiento ${values.maintenanceCode}`,
+    idempotencyKey: values.idempotencyKey ?? `maintenance-reminder-${values.executionId}`,
+    text: `Recordatorio de ${values.tenantName}. ${values.element}: ${values.activity}. Fecha programada: ${values.scheduledDate}.${action}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h1 style="color:#0c6767">Mantenimiento programado</h1><p>Este es un recordatorio de <strong>${escapeHtml(values.tenantName)}</strong>.</p><p><strong>${escapeHtml(values.element)}</strong></p><p>${escapeHtml(values.activity)}</p><p>Fecha programada: <strong>${escapeHtml(values.scheduledDate)}</strong></p>${button}<p style="color:#64777a">${escapeHtml(values.maintenanceCode)}</p></div>`,
+  });
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;",

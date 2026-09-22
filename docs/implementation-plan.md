@@ -35,6 +35,11 @@ se identifican de forma única por documento o NIT dentro de cada conjunto.
 
 Planes recurrentes, ejecuciones, notificaciones, tokens seguros, evidencias y revisión.
 
+**Estado:** completada. La recurrencia queda bajo confirmación del administrador: cada nueva fecha
+se programa manualmente. El trabajo diario registra y envía recordatorios sin duplicados, genera
+tokens de evidencia de un solo uso y continúa procesando los demás registros cuando uno falla. Los
+archivos son privados y la aprobación de la evidencia finaliza el mantenimiento en una transacción.
+
 ## Fase 5 — Gestión e informes
 
 Dashboard definitivo, actividades, exportación a Excel y generación de PDF.

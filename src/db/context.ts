@@ -21,3 +21,18 @@ export async function withActorContext<T>(
     return operation(transaction);
   });
 }
+
+export async function withSystemContext<T>(
+  operation: (transaction: AppTransaction) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (transaction) => {
+    await transaction.execute(sql`
+      select
+        set_config('app.current_user_id', '', true),
+        set_config('app.current_tenant_id', '', true),
+        set_config('app.current_role', 'SISTEMA', true)
+    `);
+    await transaction.execute(sql.raw("set local role app_runtime"));
+    return operation(transaction);
+  });
+}

@@ -1,10 +1,10 @@
-import { and, count, eq, gte, isNotNull, lte } from "drizzle-orm";
-import { BriefcaseBusiness, Building, ClipboardClock, UserRoundCheck, UserRoundCog, Users } from "lucide-react";
+import { and, count, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { BriefcaseBusiness, Building, ClipboardClock, FileCheck2, UserRoundCheck, UserRoundCog, Users, Wrench } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { withActorContext } from "@/db/context";
-import { empleadoAutorizaciones, empleadosAutorizados, operadorGestiones, operadoresTuristicos, propietarios, proveedores, solicitudes, unidades } from "@/db/schema";
+import { empleadoAutorizaciones, empleadosAutorizados, evidenciasMantenimiento, mantenimientoEjecuciones, operadorGestiones, operadoresTuristicos, propietarios, proveedores, solicitudes, unidades } from "@/db/schema";
 import { todayInBogota } from "@/lib/employees";
 import { requireActor } from "@/lib/current-actor";
 
@@ -56,6 +56,8 @@ export default async function PanelPage() {
         eq(operadorGestiones.autorizaGestion, true),
         eq(operadoresTuristicos.activo, true),
       ));
+    const [maintenanceSummary] = await transaction.select({ total: count() }).from(mantenimientoEjecuciones).where(and(inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "EN_CURSO", "VENCIDA"]), gte(mantenimientoEjecuciones.fechaProgramada, today)));
+    const [evidenceSummary] = await transaction.select({ total: count() }).from(evidenciasMantenimiento).where(eq(evidenciasMantenimiento.estado, "PENDIENTE"));
     return {
       units: unitSummary?.total ?? 0,
       owners: ownerSummary?.total ?? 0,
@@ -63,6 +65,8 @@ export default async function PanelPage() {
       providers: providerSummary?.total ?? 0,
       employees: employeeSummary?.total ?? 0,
       operators: operatorSummary?.total ?? 0,
+      maintenances: maintenanceSummary?.total ?? 0,
+      evidences: evidenceSummary?.total ?? 0,
     };
   });
 
@@ -73,6 +77,8 @@ export default async function PanelPage() {
     { label: "Empleados autorizados", value: summary.employees, icon: UserRoundCheck },
     { label: "Operadores turísticos", value: summary.operators, icon: UserRoundCog },
     { label: "Proveedores activos", value: summary.providers, icon: BriefcaseBusiness },
+    { label: "Mantenimientos próximos", value: summary.maintenances, icon: Wrench },
+    { label: "Evidencias pendientes", value: summary.evidences, icon: FileCheck2 },
   ];
 
   return (

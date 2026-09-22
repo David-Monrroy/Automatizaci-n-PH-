@@ -91,3 +91,16 @@ completamente.
   las aprueba.
 - En proveedores, una función de búsqueda exacta devuelve únicamente los datos mínimos necesarios
   para iniciar la verificación; el directorio completo nunca queda visible en contexto público.
+
+## Fase 4 — mantenimientos y evidencias
+
+- `planes_mantenimiento`: actividad reutilizable, proveedor, frecuencia de referencia, responsable,
+  anticipación y requisito de evidencia.
+- `mantenimiento_ejecuciones`: fechas concretas y estados pendiente, en curso, finalizada, cancelada
+  o vencida. Las nuevas fechas se confirman manualmente.
+- `notificaciones`: bandeja idempotente con destinatario, intentos, envío y error por ejecución.
+- `evidencia_tokens`: hashes de enlaces de un solo uso con vencimiento y revocación.
+- `evidencias_mantenimiento`: archivo privado, datos de ejecución y decisión administrativa.
+
+Una aprobación actualiza evidencia y ejecución dentro de la misma transacción. Un rechazo conserva
+el mantenimiento abierto y permite que el administrador emita un enlace seguro nuevo.

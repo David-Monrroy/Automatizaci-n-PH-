@@ -10,10 +10,12 @@ export function RequestDecisionPanel({
   operation,
   approveAction,
   rejectAction,
+  kind = "request",
 }: {
-  operation: Operation;
+  operation?: Operation;
   approveAction: (formData: FormData) => void | Promise<void>;
   rejectAction: (formData: FormData) => void | Promise<void>;
+  kind?: "request" | "evidence";
 }) {
   const [modal, setModal] = useState<"approve" | "reject" | null>(null);
 
@@ -25,7 +27,9 @@ export function RequestDecisionPanel({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, []);
 
-  const consequence = operation === "NUEVA"
+  const consequence = kind === "evidence"
+    ? "La evidencia quedará aprobada y el mantenimiento se marcará como finalizado con la fecha informada."
+    : operation === "NUEVA"
     ? "Se creará el propietario con sus apartamentos y demás información relacionada."
     : operation === "ACTUALIZACION"
       ? "Los cambios mostrados se aplicarán al registro actual del propietario."
@@ -40,16 +44,16 @@ export function RequestDecisionPanel({
         </div>
         <div className="grid gap-3 p-4">
           <button className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700" onClick={() => setModal("approve")} type="button">
-            <CheckCircle2 className="size-4" /> Aprobar solicitud
+            <CheckCircle2 className="size-4" /> Aprobar {kind === "evidence" ? "evidencia" : "solicitud"}
           </button>
           <button className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50" onClick={() => setModal("reject")} type="button">
-            <XCircle className="size-4" /> Rechazar solicitud
+            <XCircle className="size-4" /> Rechazar {kind === "evidence" ? "evidencia" : "solicitud"}
           </button>
         </div>
       </section>
 
       {modal === "approve" ? (
-        <DecisionModal onClose={() => setModal(null)} title="Aprobar solicitud">
+        <DecisionModal onClose={() => setModal(null)} title={`Aprobar ${kind === "evidence" ? "evidencia" : "solicitud"}`}>
           <form action={approveAction}>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">{consequence}</div>
             <label className="mt-5 block space-y-2 text-sm font-medium">
@@ -65,9 +69,9 @@ export function RequestDecisionPanel({
       ) : null}
 
       {modal === "reject" ? (
-        <DecisionModal onClose={() => setModal(null)} title="Rechazar solicitud">
+        <DecisionModal onClose={() => setModal(null)} title={`Rechazar ${kind === "evidence" ? "evidencia" : "solicitud"}`}>
           <form action={rejectAction}>
-            <p className="text-sm leading-6 text-[var(--muted)]">La información no será aplicada. El motivo quedará visible en el seguimiento de la solicitud.</p>
+            <p className="text-sm leading-6 text-[var(--muted)]">{kind === "evidence" ? "El mantenimiento continuará abierto y el motivo quedará en el historial." : "La información no será aplicada. El motivo quedará visible en el seguimiento de la solicitud."}</p>
             <label className="mt-5 block space-y-2 text-sm font-medium">
               <span>Motivo del rechazo</span>
               <textarea autoFocus className="min-h-28 w-full rounded-xl border border-[var(--line)] p-3 outline-none invalid:border-red-300 focus:border-red-400 focus:ring-3 focus:ring-red-100" maxLength={2000} minLength={10} name="motivo" placeholder="Explica claramente por qué se rechaza" required />
