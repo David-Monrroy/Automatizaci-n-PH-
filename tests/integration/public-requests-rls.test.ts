@@ -195,6 +195,37 @@ describe("flujo público de solicitudes", () => {
     }
   });
 
+  it("permite verificar solicitudes nuevas de mantenimiento y actividades", async () => {
+    const client = await pool.connect();
+    const maintenanceRequestId = randomUUID();
+    const activityRequestId = randomUUID();
+    try {
+      await beginPublic(client, slugA);
+      await client.query(
+        `insert into solicitudes
+          (id, conjunto_id, codigo, operacion, tipo_informacion, estado, solicitante_nombre, solicitante_correo)
+         values
+          ($1, $2, 'SOL-MANT-VERIFY', 'NUEVA', 'MANTENIMIENTO', 'PENDIENTE_VERIFICACION', 'Proveedor', 'proveedor@test.local'),
+          ($3, $2, 'SOL-ACT-VERIFY', 'NUEVA', 'ACTIVIDAD_INFORME', 'PENDIENTE_VERIFICACION', 'Solicitante', 'actividad@test.local')`,
+        [maintenanceRequestId, ids.tenantA, activityRequestId],
+      );
+
+      await client.query("select set_config('app.current_request_id', $1, true)", [maintenanceRequestId]);
+      const maintenance = await client.query("update solicitudes set correo_verificado_at = now() where id = $1", [maintenanceRequestId]);
+      expect(maintenance.rowCount).toBe(1);
+      const unrelated = await client.query("update solicitudes set correo_verificado_at = now() where id = $1", [activityRequestId]);
+      expect(unrelated.rowCount).toBe(0);
+
+      await client.query("select set_config('app.current_request_id', $1, true)", [activityRequestId]);
+      const activity = await client.query("update solicitudes set correo_verificado_at = now() where id = $1", [activityRequestId]);
+      expect(activity.rowCount).toBe(1);
+      await client.query("rollback");
+    } finally {
+      await client.query("rollback").catch(() => undefined);
+      client.release();
+    }
+  });
+
   it("mantiene los códigos de verificación ocultos para el administrador", async () => {
     const client = await pool.connect();
     try {
