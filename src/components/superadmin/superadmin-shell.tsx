@@ -26,7 +26,7 @@ export function SuperadminShell({
 
   return (
     <div className="min-h-screen min-w-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="border-b border-[var(--line)] bg-white p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+      <aside className="subtle-scrollbar border-b border-[var(--line)] bg-white p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
         <div className="flex items-center justify-between gap-4 lg:block">
           <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
             <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
@@ -42,7 +42,7 @@ export function SuperadminShell({
           </div>
         </div>
 
-        <nav className="mt-4 flex gap-1 overflow-x-auto lg:mt-9 lg:block lg:space-y-1">
+        <nav className="subtle-scrollbar mt-4 flex gap-1 overflow-x-auto lg:mt-9 lg:block lg:space-y-1">
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = href === "/superadmin" ? pathname === href : pathname.startsWith(href);
             return (

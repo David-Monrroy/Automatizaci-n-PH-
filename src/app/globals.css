@@ -34,6 +34,33 @@ a {
   text-decoration: none;
 }
 
+.subtle-scrollbar {
+  scrollbar-color: rgba(100, 119, 122, 0.28) transparent;
+  scrollbar-width: thin;
+}
+
+.subtle-scrollbar::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+.subtle-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.subtle-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 119, 122, 0.22);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.subtle-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(100, 119, 122, 0.38);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
