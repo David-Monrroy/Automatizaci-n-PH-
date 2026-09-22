@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -15,13 +15,15 @@ import { maintenanceReminderEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { evidenceTokenHash } from "@/lib/evidence-token";
 import { dateInBogota, maintenancePlanDetailsSchema, maintenancePlanSchema, maintenanceStatuses, reminderDate, scheduleMaintenanceSchema } from "@/lib/maintenance";
+import { insertRecurringExecutions } from "@/lib/maintenance-schedule";
 import { requireTenantAdmin } from "@/lib/tenant";
 
 const uuidSchema = z.uuid("El mantenimiento no es válido");
 const statusSchema = z.enum(maintenanceStatuses);
+const yearSchema = z.coerce.number().int().min(2020).max(2100);
 function field(data: FormData, name: string) { return String(data.get(name) ?? ""); }
 function optional(value: string) { return value || null; }
-function finish(path: string, type: "success" | "error", message: string): never { redirect(`${path}?${new URLSearchParams({ type, message }).toString()}`); }
+function finish(path: string, type: "success" | "error", message: string): never { const separator = path.includes("?") ? "&" : "?"; redirect(`${path}${separator}${new URLSearchParams({ type, message }).toString()}`); }
 function detailPath(id: string) { return `/panel/mantenimientos/${id}`; }
 
 function planInput(data: FormData) {
@@ -65,14 +67,46 @@ export async function createMaintenanceAction(formData: FormData): Promise<void>
       if (!counter) throw new Error("No fue posible generar el código del mantenimiento");
       const [plan] = await transaction.insert(planesMantenimiento).values({ conjuntoId: actor.conjuntoId!, codigo: `MANT-${String(counter.value).padStart(6, "0")}`, elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: providerId, frecuencia: optional(values.frecuencia), responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: optional(values.observaciones) }).returning();
       if (!plan) throw new Error("No fue posible crear el mantenimiento");
-      const [execution] = await transaction.insert(mantenimientoEjecuciones).values({ conjuntoId: actor.conjuntoId!, planId: plan.id, fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, values.diasAnticipacion), estadoValidacion: values.requiereEvidencia ? "PENDIENTE" : "NO_REQUERIDA" }).returning();
+      const firstYear = Number(values.fechaProgramada.slice(0, 4));
+      const executions = await insertRecurringExecutions(transaction, { tenantId: actor.conjuntoId!, planId: plan.id, firstDate: values.fechaProgramada, frequency: values.frecuencia || null, daysBefore: values.diasAnticipacion, requiresEvidence: values.requiereEvidencia, throughYear: firstYear + 1 });
+      const execution = executions.find((item) => item.fechaProgramada === values.fechaProgramada);
       if (!execution) throw new Error("No fue posible programar el mantenimiento");
       executionId = execution.id;
       await audit(transaction, actor, { accion: "CREAR_MANTENIMIENTO", registroId: execution.id, nuevos: { plan, ejecucion: execution }, metadata });
     });
   } catch (error) { finish("/panel/mantenimientos", "error", errorMessage(error)); }
   revalidatePath("/panel/mantenimientos"); revalidatePath("/panel");
-  finish(detailPath(executionId), "success", "Mantenimiento creado y primera ejecución programada");
+  finish(detailPath(executionId), "success", "Mantenimiento creado y cronograma generado automáticamente");
+}
+
+export async function syncMaintenanceYearAction(formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const metadata = await requestMetadata();
+  let year = new Date().getFullYear();
+  let created = 0;
+  try {
+    year = yearSchema.parse(field(formData, "year"));
+    await withActorContext(actor, async (transaction) => {
+      const plans = await transaction.select().from(planesMantenimiento).where(eq(planesMantenimiento.activo, true)).orderBy(asc(planesMantenimiento.createdAt));
+      const executions = await transaction.select({ planId: mantenimientoEjecuciones.planId, date: mantenimientoEjecuciones.fechaProgramada }).from(mantenimientoEjecuciones).orderBy(asc(mantenimientoEjecuciones.fechaProgramada));
+      const firstDateByPlan = new Map<string, string>();
+      for (const execution of executions) if (!firstDateByPlan.has(execution.planId)) firstDateByPlan.set(execution.planId, execution.date);
+
+      for (const plan of plans) {
+        const firstDate = firstDateByPlan.get(plan.id);
+        if (!firstDate || Number(firstDate.slice(0, 4)) > year) continue;
+        const inserted = await insertRecurringExecutions(transaction, { tenantId: actor.conjuntoId!, planId: plan.id, firstDate, frequency: plan.frecuencia, daysBefore: plan.diasAnticipacion, requiresEvidence: plan.requiereEvidencia, throughYear: year, fromYear: year });
+        created += inserted.length;
+      }
+      await audit(transaction, actor, { accion: "GENERAR_CRONOGRAMA_MANTENIMIENTO", registroId: String(year), nuevos: { year, ejecucionesCreadas: created }, metadata });
+    });
+  } catch (error) {
+    finish(`/panel/mantenimientos/cronograma?year=${year}`, "error", errorMessage(error));
+  }
+  revalidatePath("/panel/mantenimientos");
+  revalidatePath("/panel/mantenimientos/cronograma");
+  revalidatePath("/panel");
+  finish(`/panel/mantenimientos/cronograma?year=${year}`, "success", created ? `Se generaron ${created} fechas nuevas para ${year}` : `El cronograma de ${year} ya estaba actualizado`);
 }
 
 export async function updateMaintenancePlanAction(planId: string, executionId: string, formData: FormData): Promise<void> {
@@ -108,6 +142,26 @@ export async function scheduleMaintenanceAction(planId: string, executionId: str
   } catch (error) { finish(detailPath(executionId), "error", errorMessage(error)); }
   revalidatePath("/panel/mantenimientos"); revalidatePath(detailPath(executionId)); revalidatePath("/panel");
   finish(detailPath(executionId), "success", "Nueva ejecución programada correctamente");
+}
+
+export async function rescheduleMaintenanceAction(executionId: string, formData: FormData): Promise<void> {
+  const actor = await requireTenantAdmin();
+  const metadata = await requestMetadata();
+  const path = detailPath(executionId);
+  try {
+    const id = uuidSchema.parse(executionId);
+    const values = scheduleMaintenanceSchema.parse({ fechaProgramada: field(formData, "fechaProgramada"), observaciones: field(formData, "observaciones") });
+    await withActorContext(actor, async (transaction) => {
+      const [existing] = await transaction.select({ execution: mantenimientoEjecuciones, plan: planesMantenimiento }).from(mantenimientoEjecuciones).innerJoin(planesMantenimiento, eq(planesMantenimiento.id, mantenimientoEjecuciones.planId)).where(eq(mantenimientoEjecuciones.id, id)).limit(1);
+      if (!existing) throw new Error("La ejecución de mantenimiento no existe");
+      if (!["PENDIENTE", "VENCIDA"].includes(existing.execution.estado)) throw new Error("Solo puedes reprogramar una ejecución pendiente o vencida");
+      const [updated] = await transaction.update(mantenimientoEjecuciones).set({ fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, existing.plan.diasAnticipacion), estado: "PENDIENTE", observaciones: optional(values.observaciones) ?? existing.execution.observaciones, updatedAt: new Date() }).where(eq(mantenimientoEjecuciones.id, id)).returning();
+      if (!updated) throw new Error("No fue posible actualizar el mantenimiento");
+      await audit(transaction, actor, { accion: "REPROGRAMAR_MANTENIMIENTO", registroId: id, anteriores: existing.execution, nuevos: updated, metadata });
+    });
+  } catch (error) { finish(path, "error", errorMessage(error)); }
+  revalidatePath("/panel/mantenimientos"); revalidatePath("/panel/mantenimientos/cronograma"); revalidatePath(path); revalidatePath("/panel");
+  finish(path, "success", "Fecha reprogramada correctamente");
 }
 
 export async function changeMaintenanceStatusAction(executionId: string, targetStatus: string, formData: FormData): Promise<void> {
@@ -185,7 +239,7 @@ function errorMessage(error: unknown) {
   const database = findDatabaseError(error);
   if (database?.code === "23505") return "Ya existe una ejecución para esa fecha";
   if (database?.code === "42501") return "No tienes permiso para realizar esta acción";
-  const allowed = new Set(["Selecciona un proveedor activo del conjunto", "No fue posible generar el código del mantenimiento", "No fue posible crear el mantenimiento", "No fue posible programar el mantenimiento", "El plan de mantenimiento no existe", "El plan de mantenimiento está inactivo", "No fue posible programar la ejecución", "La ejecución de mantenimiento no existe", "La ejecución ya está cerrada", "Este mantenimiento solo finaliza al aprobar su evidencia", "Este mantenimiento no requiere evidencia", "El proveedor no tiene un correo registrado", "Selecciona un estado válido", "No fue posible actualizar el mantenimiento", "No fue posible registrar el envío", "El servicio de correo no está configurado", "No fue posible enviar el correo de verificación"]);
+  const allowed = new Set(["Selecciona un proveedor activo del conjunto", "No fue posible generar el código del mantenimiento", "No fue posible crear el mantenimiento", "No fue posible programar el mantenimiento", "El plan de mantenimiento no existe", "El plan de mantenimiento está inactivo", "No fue posible programar la ejecución", "La ejecución de mantenimiento no existe", "La ejecución ya está cerrada", "Solo puedes reprogramar una ejecución pendiente o vencida", "Este mantenimiento solo finaliza al aprobar su evidencia", "Este mantenimiento no requiere evidencia", "El proveedor no tiene un correo registrado", "Selecciona un estado válido", "No fue posible actualizar el mantenimiento", "No fue posible registrar el envío", "El servicio de correo no está configurado", "No fue posible enviar el correo de verificación"]);
   if (error instanceof Error && allowed.has(error.message)) return error.message;
   return "No fue posible guardar el mantenimiento. Intenta nuevamente";
 }

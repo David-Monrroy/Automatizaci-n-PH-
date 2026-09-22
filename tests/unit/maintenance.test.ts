@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { validateEvidenceBytes } from "../../src/lib/evidence-file";
 import { reminderDate } from "../../src/lib/maintenance";
+import { recurringMaintenanceDates } from "../../src/lib/maintenance-schedule";
 import { evidenceTokenHash } from "../../src/lib/evidence-token";
 
 describe("mantenimientos", () => {
@@ -23,5 +24,17 @@ describe("mantenimientos", () => {
     expect(evidenceTokenHash(token)).toHaveLength(64);
     expect(evidenceTokenHash(token)).toBe(evidenceTokenHash(token));
     expect(evidenceTokenHash(token)).not.toContain(token);
+  });
+
+  it("genera automáticamente todas las fechas mensuales del periodo", () => {
+    expect(recurringMaintenanceDates("2026-10-15", "MENSUAL", 2026)).toEqual(["2026-10-15", "2026-11-15", "2026-12-15"]);
+  });
+
+  it("respeta el último día del mes al generar recurrencias", () => {
+    expect(recurringMaintenanceDates("2026-01-31", "MENSUAL", 2026).slice(0, 3)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);
+  });
+
+  it("no inventa recurrencias para mantenimientos según necesidad", () => {
+    expect(recurringMaintenanceDates("2026-05-10", "SEGUN_NECESIDAD", 2027)).toEqual(["2026-05-10"]);
   });
 });

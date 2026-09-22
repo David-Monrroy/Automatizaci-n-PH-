@@ -37,6 +37,7 @@ import { requestDecisionEmail } from "@/lib/email";
 import { employeeRequestProposalSchema } from "@/lib/employees";
 import { normalizeProviderValues, providerRequestProposalSchema } from "@/lib/providers";
 import { maintenancePlanSchema, reminderDate } from "@/lib/maintenance";
+import { insertRecurringExecutions } from "@/lib/maintenance-schedule";
 import { requireTenantAdmin } from "@/lib/tenant";
 import { operatorRequestProposalSchema } from "@/lib/tourist-operators";
 
@@ -261,8 +262,9 @@ async function applyMaintenanceRequest(
   if (!counter) throw new Error("No fue posible generar el código del mantenimiento");
   const [plan] = await transaction.insert(planesMantenimiento).values({ conjuntoId: actor.conjuntoId!, codigo: `MANT-${String(counter.value).padStart(6, "0")}`, elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: values.proveedorId, frecuencia: values.frecuencia || null, responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: values.observaciones || null }).returning();
   if (!plan) throw new Error("No fue posible crear el mantenimiento");
-  const [execution] = await transaction.insert(mantenimientoEjecuciones).values({ conjuntoId: actor.conjuntoId!, planId: plan.id, fechaProgramada: values.fechaProgramada, fechaRecordatorio: reminderDate(values.fechaProgramada, values.diasAnticipacion), estadoValidacion: values.requiereEvidencia ? "PENDIENTE" : "NO_REQUERIDA" }).returning();
-  await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: plan.id, solicitudId: requestId, datosNuevos: { plan, execution } });
+  const firstYear = Number(values.fechaProgramada.slice(0, 4));
+  const executions = await insertRecurringExecutions(transaction, { tenantId: actor.conjuntoId!, planId: plan.id, firstDate: values.fechaProgramada, frequency: values.frecuencia || null, daysBefore: values.diasAnticipacion, requiresEvidence: values.requiereEvidencia, throughYear: firstYear + 1 });
+  await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: plan.id, solicitudId: requestId, datosNuevos: { plan, ejecuciones: executions } });
   return plan.id;
 }
 
