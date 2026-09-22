@@ -100,7 +100,7 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="min-w-0 lg:h-screen lg:overflow-y-auto">
+      <div className="subtle-scrollbar min-w-0 lg:h-screen lg:overflow-y-auto">
         <header className="flex min-h-20 items-center justify-between border-b border-[var(--line)] bg-white px-5 sm:px-8 lg:sticky lg:top-0 lg:z-10">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">

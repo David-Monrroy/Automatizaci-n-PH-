@@ -71,7 +71,7 @@ export function SuperadminShell({
         </div>
       </aside>
 
-      <main className="min-w-0 p-5 sm:p-8 lg:h-screen lg:overflow-y-auto">{children}</main>
+      <main className="subtle-scrollbar min-w-0 p-5 sm:p-8 lg:h-screen lg:overflow-y-auto">{children}</main>
     </div>
   );
 }
