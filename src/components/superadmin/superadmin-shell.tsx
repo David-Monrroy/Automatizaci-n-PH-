@@ -25,8 +25,8 @@ export function SuperadminShell({
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen min-w-0 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="border-b border-[var(--line)] bg-white p-4 lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:p-5">
+    <div className="min-h-screen min-w-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="border-b border-[var(--line)] bg-white p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
         <div className="flex items-center justify-between gap-4 lg:block">
           <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
             <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
@@ -71,7 +71,7 @@ export function SuperadminShell({
         </div>
       </aside>
 
-      <main className="min-w-0 p-5 sm:p-8">{children}</main>
+      <main className="min-w-0 p-5 sm:p-8 lg:h-screen lg:overflow-y-auto">{children}</main>
     </div>
   );
 }

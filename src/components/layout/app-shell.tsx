@@ -44,8 +44,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen min-w-0 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="hidden border-r border-[var(--line)] bg-white p-5 lg:flex lg:flex-col">
+    <div className="min-h-screen min-w-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="hidden border-r border-[var(--line)] bg-white p-5 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
         <div className="flex items-center gap-3 px-2 py-2">
           <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
             <Building2 className="size-5" />
@@ -100,8 +100,8 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="min-w-0">
-        <header className="flex min-h-20 items-center justify-between border-b border-[var(--line)] bg-white px-5 sm:px-8">
+      <div className="min-w-0 lg:h-screen lg:overflow-y-auto">
+        <header className="flex min-h-20 items-center justify-between border-b border-[var(--line)] bg-white px-5 sm:px-8 lg:sticky lg:top-0 lg:z-10">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
               Panel del conjunto
