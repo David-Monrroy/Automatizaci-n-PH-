@@ -51,7 +51,7 @@ export async function submitEvidenceAction(slug: string, formData: FormData): Pr
       if (!(consumed.rows[0] as { consumed?: boolean } | undefined)?.consumed) throw new Error("El enlace ya fue utilizado");
     });
   } catch (error) {
-    if (storageKey) await deleteEvidence(storageKey);
+    if (storageKey) await deleteEvidence(storageKey).catch(() => undefined);
     finish(path, "error", publicError(error), token);
   }
   redirect(`${path}/confirmacion`);

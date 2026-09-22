@@ -9,7 +9,7 @@ function s3Config() {
   const values = [env.S3_ENDPOINT, env.S3_REGION, env.S3_BUCKET, env.S3_ACCESS_KEY_ID, env.S3_SECRET_ACCESS_KEY].map((value) => value?.trim() ?? "");
   if (values.every(Boolean)) return { endpoint: values[0]!, region: values[1]!, bucket: values[2]!, accessKeyId: values[3]!, secretAccessKey: values[4]! };
   if (values.some(Boolean)) throw new Error("La configuración S3 está incompleta");
-  if (env.NODE_ENV === "production") throw new Error("El almacenamiento privado no está configurado");
+  if (env.NODE_ENV === "production" && env.ALLOW_LOCAL_FILE_STORAGE !== "true") throw new Error("El almacenamiento privado no está configurado");
   return null;
 }
 
