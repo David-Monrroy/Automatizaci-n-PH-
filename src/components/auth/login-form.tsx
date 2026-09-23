@@ -65,13 +65,13 @@ export function LoginForm() {
       </div>
 
       {error ? (
-        <p aria-live="polite" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p aria-live="polite" className="notice-enter rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </p>
       ) : null}
 
       <button
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white transition hover:bg-[var(--primary-strong)] disabled:cursor-not-allowed disabled:opacity-60"
+        className="action-button flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 font-semibold text-white transition hover:bg-[var(--primary-strong)] disabled:cursor-not-allowed disabled:opacity-60"
         disabled={loading}
         type="submit"
       >

@@ -19,7 +19,7 @@ export function LogoutButton() {
 
   return (
     <button
-      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--muted)] transition hover:bg-slate-100 hover:text-[var(--foreground)] disabled:opacity-50"
+      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--muted)] transition hover:bg-white hover:text-[var(--foreground)] hover:shadow-sm disabled:opacity-50"
       disabled={loading}
       onClick={logout}
       type="button"

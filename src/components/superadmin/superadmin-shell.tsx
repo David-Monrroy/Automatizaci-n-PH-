@@ -25,11 +25,11 @@ export function SuperadminShell({
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="subtle-scrollbar border-b border-[var(--line)] bg-white p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+    <div className="app-frame min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[276px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="app-sidebar subtle-scrollbar border-b border-[var(--line)] p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
         <div className="flex items-center justify-between gap-4 lg:block">
           <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
-            <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
+            <span className="brand-mark grid size-11 place-items-center rounded-2xl text-white">
               <Shield className="size-5" />
             </span>
             <div>
@@ -42,16 +42,17 @@ export function SuperadminShell({
           </div>
         </div>
 
-        <nav className="subtle-scrollbar mt-4 flex gap-1 overflow-x-auto lg:mt-9 lg:block lg:space-y-1">
+        <nav className="app-navigation subtle-scrollbar mt-4 flex gap-1.5 overflow-x-auto pb-1 lg:mt-9 lg:block lg:space-y-1 lg:overflow-x-visible lg:pb-0">
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = href === "/superadmin" ? pathname === href : pathname.startsWith(href);
             return (
               <Link
-                className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
+                className={`nav-link flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
                   active
                     ? "bg-teal-50 font-semibold text-[var(--primary)]"
                     : "text-[var(--muted)] hover:bg-slate-50"
                 }`}
+                data-active={active}
                 href={href}
                 key={href}
               >
@@ -62,7 +63,7 @@ export function SuperadminShell({
           })}
         </nav>
 
-        <div className="mt-auto hidden rounded-2xl bg-slate-50 p-4 lg:block">
+        <div className="user-card mt-auto hidden rounded-2xl bg-slate-50 p-4 lg:block">
           <p className="truncate text-sm font-medium">{nombre}</p>
           <p className="mt-1 truncate text-xs text-[var(--muted)]">{correo}</p>
           <div className="mt-3 border-t border-[var(--line)] pt-2">
@@ -71,7 +72,7 @@ export function SuperadminShell({
         </div>
       </aside>
 
-      <main className="subtle-scrollbar min-w-0 p-5 sm:p-8 lg:h-screen lg:overflow-y-auto">{children}</main>
+      <main className="app-content app-scroll subtle-scrollbar min-w-0 p-5 sm:p-8 lg:h-screen lg:overflow-y-auto lg:p-9">{children}</main>
     </div>
   );
 }

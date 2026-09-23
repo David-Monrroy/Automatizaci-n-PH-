@@ -44,22 +44,26 @@ export function AppShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="subtle-scrollbar hidden border-r border-[var(--line)] bg-white p-5 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
-        <div className="flex items-center gap-3 px-2 py-2">
-          <span className="grid size-10 place-items-center rounded-xl bg-[var(--primary)] text-white">
+    <div className="app-frame min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[276px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="app-sidebar subtle-scrollbar border-b border-[var(--line)] p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+        <div className="flex items-center justify-between gap-4 lg:block">
+          <div className="flex items-center gap-3 px-1 py-1 lg:px-2 lg:py-2">
+          <span className="brand-mark grid size-11 place-items-center rounded-2xl text-white">
             <Building2 className="size-5" />
           </span>
           <div>
             <p className="font-semibold">Gestión PH</p>
             <p className="text-xs text-[var(--muted)]">Administración</p>
           </div>
+          </div>
+          <div className="lg:hidden"><LogoutButton /></div>
         </div>
 
-        <nav className="mt-9 space-y-1">
+        <nav className="app-navigation subtle-scrollbar mt-4 flex gap-1.5 overflow-x-auto pb-1 lg:mt-9 lg:block lg:space-y-1 lg:overflow-x-visible lg:pb-0">
           {navigation.map(({ label, icon: Icon, href }) => {
-            const className = `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
-              active === label
+            const isActive = active === label;
+            const className = `nav-link flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
+              isActive
                 ? "bg-teal-50 font-semibold text-[var(--primary)]"
                 : "text-[var(--muted)]"
             }`;
@@ -73,6 +77,7 @@ export function AppShell({
             return href ? (
               <Link
                 className={`${className} hover:bg-slate-50`}
+                data-active={isActive}
                 href={href}
                 key={label}
               >
@@ -80,9 +85,10 @@ export function AppShell({
               </Link>
             ) : (
               <div
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
-                active === label ? "bg-teal-50 font-semibold text-[var(--primary)]" : "text-[var(--muted)]"
+              className={`nav-link flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
+                isActive ? "bg-teal-50 font-semibold text-[var(--primary)]" : "text-[var(--muted)]"
               }`}
+              data-active={isActive}
               key={label}
             >
                 {content}
@@ -91,7 +97,7 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="mt-auto rounded-2xl bg-slate-50 p-4">
+        <div className="user-card mt-auto hidden rounded-2xl bg-slate-50 p-4 lg:block">
           <p className="truncate text-sm font-medium">{actor.nombre}</p>
           <p className="mt-1 truncate text-xs text-[var(--muted)]">{actor.correo}</p>
           <div className="mt-3 border-t border-[var(--line)] pt-2">
@@ -100,19 +106,17 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="subtle-scrollbar min-w-0 lg:h-screen lg:overflow-y-auto">
-        <header className="flex min-h-20 items-center justify-between border-b border-[var(--line)] bg-white px-5 sm:px-8 lg:sticky lg:top-0 lg:z-10">
+      <div className="app-scroll subtle-scrollbar min-w-0 lg:h-screen lg:overflow-y-auto">
+        <header className="app-topbar flex min-h-20 items-center justify-between border-b border-[var(--line)] bg-white px-5 sm:px-8 lg:sticky lg:top-0 lg:z-20">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
               Panel del conjunto
             </p>
             <p className="mt-1 font-semibold">{actor.conjuntoNombre}</p>
           </div>
-          <div className="lg:hidden">
-            <LogoutButton />
-          </div>
+          <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 sm:inline-flex">Sesión protegida</span>
         </header>
-        <main className="min-w-0 overflow-x-hidden p-5 sm:p-8">{children}</main>
+        <main className="app-content min-w-0 overflow-x-hidden p-5 sm:p-8 lg:p-9">{children}</main>
       </div>
     </div>
   );

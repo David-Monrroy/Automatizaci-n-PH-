@@ -37,7 +37,7 @@ export function PublicFormLinkCard({
   }
 
   return (
-    <article className="overflow-hidden rounded-3xl border border-[var(--line)] bg-white shadow-[0_18px_50px_rgba(15,50,52,0.08)]">
+    <article className="interactive-card overflow-hidden rounded-3xl border border-[var(--line)] bg-white shadow-[0_18px_50px_rgba(15,50,52,0.08)]">
       <div className="h-1.5 bg-gradient-to-r from-teal-600 via-emerald-500 to-amber-400" />
       <div className="p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-5">
@@ -71,7 +71,7 @@ export function PublicFormLinkCard({
           />
           <div className="mt-3 flex shrink-0 gap-2 sm:mt-0">
             <button
-              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--primary-strong)] sm:flex-none"
+              className="action-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--primary-strong)] sm:flex-none"
               onClick={copyUrl}
               type="button"
             >

@@ -50,7 +50,7 @@ export function PublicRequestForm({
       ref={formRef}
     >
       {validationMessage ? (
-        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        <div className="notice-enter flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           <div>
             <p className="font-semibold">Revisa la información del formulario</p>

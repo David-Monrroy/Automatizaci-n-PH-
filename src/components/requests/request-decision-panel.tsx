@@ -37,13 +37,13 @@ export function RequestDecisionPanel({
 
   return (
     <>
-      <section className="overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-[0_16px_50px_rgba(15,118,110,0.10)]">
+      <section className="interactive-card overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-[0_16px_50px_rgba(15,118,110,0.10)]">
         <div className="border-b border-teal-100 bg-teal-50 p-5">
           <div className="flex items-center gap-2 text-[var(--primary)]"><ShieldCheck className="size-5" /><h2 className="font-semibold">Tomar una decisión</h2></div>
           <p className="mt-2 text-xs leading-5 text-teal-800">Revisa la información antes de continuar. Esta acción quedará registrada.</p>
         </div>
         <div className="grid gap-3 p-4">
-          <button className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700" onClick={() => setModal("approve")} type="button">
+          <button className="action-button inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700" onClick={() => setModal("approve")} type="button">
             <CheckCircle2 className="size-4" /> Aprobar {kind === "evidence" ? "evidencia" : "solicitud"}
           </button>
           <button className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50" onClick={() => setModal("reject")} type="button">
@@ -90,8 +90,8 @@ export function RequestDecisionPanel({
 
 function DecisionModal({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
   return (
-    <div aria-labelledby="decision-title" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }} role="dialog">
-      <div className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 shadow-2xl sm:p-7">
+    <div aria-labelledby="decision-title" aria-modal="true" className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }} role="dialog">
+      <div className="modal-panel w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 shadow-2xl sm:p-7">
         <div className="mb-5 flex items-center justify-between gap-4">
           <h2 className="text-xl font-semibold" id="decision-title">{title}</h2>
           <button aria-label="Cerrar" className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={onClose} type="button"><X className="size-4" /></button>
@@ -109,7 +109,7 @@ function CancelButton({ onClick }: { onClick: () => void }) {
 function DecisionSubmitButton({ children, variant }: { children: React.ReactNode; variant: "approve" | "reject" }) {
   const { pending } = useFormStatus();
   return (
-    <button className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${variant === "approve" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`} disabled={pending} type="submit">
+    <button className={`action-button inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${variant === "approve" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`} disabled={pending} type="submit">
       {pending ? <LoaderCircle className="size-4 animate-spin" /> : variant === "approve" ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
       {pending ? "Procesando…" : children}
     </button>
