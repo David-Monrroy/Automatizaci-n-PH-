@@ -66,12 +66,12 @@ export async function startOperationalRequestAction(kind: OperationalRequestKind
       } else if (values.operacion === "NUEVA") {
         if (values.nombre.length < 2) throw new Error("Escribe el nombre del solicitante");
         if (!z.email().safeParse(email).success) throw new Error("Escribe un correo válido");
-        reference = "Nueva actividad";
+        reference = "Nueva novedad";
       } else {
-        if (!values.codigoRegistro || !z.email().safeParse(email).success) throw new Error("Escribe el código de la actividad y el correo registrado");
+        if (!values.codigoRegistro || !z.email().safeParse(email).success) throw new Error("Escribe el código de la novedad y el correo registrado");
         const lookup = await transaction.execute(sql<ActivityLookup>`select * from buscar_actividad_publica(${values.codigoRegistro}::varchar, ${email}::varchar)`);
         const activity = lookup.rows[0] as ActivityLookup | undefined;
-        if (!activity?.activo) throw new Error("No encontramos una actividad activa con esos datos");
+        if (!activity?.activo) throw new Error("No encontramos una novedad activa con esos datos");
         targetId = activity.id; name = activity.solicitante_nombre; email = activity.solicitante_correo; reference = `${activity.codigo} · ${activity.titulo}`;
       }
       const [counter] = await transaction.insert(solicitudContadores).values({ conjuntoId: tenant.id, ultimoValor: 1 }).onConflictDoUpdate({ target: solicitudContadores.conjuntoId, set: { ultimoValor: sql`${solicitudContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: solicitudContadores.ultimoValor });
@@ -135,7 +135,7 @@ export async function completeOperationalRequestAction(kind: OperationalRequestK
       } else {
         const values = activitySchema.parse({ fecha: field(formData, "fecha"), categoria: field(formData, "categoria"), titulo: field(formData, "titulo"), descripcion: field(formData, "descripcion"), responsable: field(formData, "responsable"), estado: field(formData, "estado"), observaciones: field(formData, "observaciones") });
         const [activity] = request.registroObjetivoId ? await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, request.registroObjetivoId)).limit(1) : [];
-        if (request.operacion === "ACTUALIZACION" && !activity?.activo) throw new Error("La actividad ya no está disponible");
+        if (request.operacion === "ACTUALIZACION" && !activity?.activo) throw new Error("La novedad ya no está disponible");
         proposed = { actividad: values, actividadId: request.registroObjetivoId }; reference = values.titulo;
       }
       const now = new Date(); await transaction.update(solicitudes).set({ datosPropuestos: proposed, referencia: reference, detalle: field(formData, "detalle") || null, estado: "PENDIENTE", enviadaAt: now, updatedAt: now }).where(eq(solicitudes.id, request.id));
@@ -149,6 +149,6 @@ export async function completeOperationalRequestAction(kind: OperationalRequestK
 
 function publicError(error: unknown) {
   if (error instanceof z.ZodError) return error.issues[0]?.message ?? "Revisa la información enviada";
-  const allowed = ["Has enviado demasiadas solicitudes. Intenta nuevamente en una hora", "Escribe el documento o NIT del proveedor", "No encontramos un proveedor activo con correo para esos datos", "Escribe el código del mantenimiento", "No encontramos un mantenimiento activo asociado con ese proveedor", "Escribe el nombre del solicitante", "Escribe un correo válido", "Escribe el código de la actividad y el correo registrado", "No encontramos una actividad activa con esos datos", "La solicitud ya fue completada o no está disponible", "El proveedor ya no está disponible", "El mantenimiento ya no está disponible", "La actividad ya no está disponible", "El servicio de correo no está configurado", "No fue posible enviar el correo de verificación"];
+  const allowed = ["Has enviado demasiadas solicitudes. Intenta nuevamente en una hora", "Escribe el documento o NIT del proveedor", "No encontramos un proveedor activo con correo para esos datos", "Escribe el código del mantenimiento", "No encontramos un mantenimiento activo asociado con ese proveedor", "Escribe el nombre del solicitante", "Escribe un correo válido", "Escribe el código de la novedad y el correo registrado", "No encontramos una novedad activa con esos datos", "La solicitud ya fue completada o no está disponible", "El proveedor ya no está disponible", "El mantenimiento ya no está disponible", "La novedad ya no está disponible", "El servicio de correo no está configurado", "No fue posible enviar el correo de verificación"];
   return error instanceof Error && allowed.includes(error.message) ? error.message : "No fue posible registrar la solicitud. Intenta nuevamente";
 }

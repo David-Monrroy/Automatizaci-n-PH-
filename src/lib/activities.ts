@@ -10,8 +10,8 @@ export const activityStatusLabels: Record<(typeof activityStatuses)[number], str
 export const activitySchema = z.object({
   fecha: z.iso.date("Selecciona una fecha válida"),
   categoria: z.string().trim().min(2, "Escribe la categoría").max(100),
-  titulo: z.string().trim().min(3, "Escribe el título de la actividad").max(180),
-  descripcion: z.string().trim().min(5, "Describe la actividad").max(3000),
+  titulo: z.string().trim().min(3, "Escribe el título de la novedad").max(180),
+  descripcion: z.string().trim().min(5, "Describe la novedad").max(3000),
   responsable: z.string().trim().min(2, "Escribe el responsable").max(180),
   estado: z.enum(activityStatuses),
   observaciones: z.string().trim().max(2000),

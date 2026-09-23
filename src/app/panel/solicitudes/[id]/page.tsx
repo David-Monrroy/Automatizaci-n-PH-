@@ -177,7 +177,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
   const title = request.tipoInformacion === "MANTENIMIENTO"
     ? request.operacion === "NUEVA" ? "Registrar mantenimiento" : request.operacion === "ACTUALIZACION" ? "Actualizar mantenimiento" : "Inactivar mantenimiento"
     : request.tipoInformacion === "ACTIVIDAD_INFORME"
-    ? request.operacion === "NUEVA" ? "Registrar actividad" : request.operacion === "ACTUALIZACION" ? "Actualizar actividad" : "Inactivar actividad"
+    ? request.operacion === "NUEVA" ? "Registrar novedad" : request.operacion === "ACTUALIZACION" ? "Actualizar novedad" : "Inactivar novedad"
     : request.tipoInformacion === "PROVEEDOR"
     ? request.operacion === "NUEVA"
       ? "Registrar proveedor"
@@ -219,7 +219,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
               {request.tipoInformacion === "MANTENIMIENTO" ? "Revisa la programación, el proveedor y los requisitos de evidencia antes de decidir."
-                : request.tipoInformacion === "ACTIVIDAD_INFORME" ? "Revisa los datos de la actividad que formará parte de los informes."
+                : request.tipoInformacion === "ACTIVIDAD_INFORME" ? "Revisa los datos de la novedad que formará parte de los informes."
                 : request.tipoInformacion === "PROVEEDOR"
                 ? "Revisa la identificación, los datos comerciales y el contrato antes de tomar una decisión."
                 : request.tipoInformacion === "EMPLEADO_AUTORIZADO"
@@ -244,7 +244,7 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
             {request.tipoInformacion === "MANTENIMIENTO" ? (
               request.operacion === "ELIMINACION" ? <OperationalDeleteDetail label="Mantenimiento" title={data.currentMaintenance?.elementoServicio} /> : maintenanceProposal?.success ? <MaintenanceRequestDetail proposal={maintenanceProposal.data} /> : <AlertCard text="La información del mantenimiento no tiene un formato válido." />
             ) : request.tipoInformacion === "ACTIVIDAD_INFORME" ? (
-              request.operacion === "ELIMINACION" ? <OperationalDeleteDetail label="Actividad" title={data.currentActivity?.titulo} /> : activityProposal?.success ? <ActivityRequestDetail proposal={activityProposal.data} /> : <AlertCard text="La información de la actividad no tiene un formato válido." />
+              request.operacion === "ELIMINACION" ? <OperationalDeleteDetail label="Novedad" title={data.currentActivity?.titulo} /> : activityProposal?.success ? <ActivityRequestDetail proposal={activityProposal.data} /> : <AlertCard text="La información de la novedad no tiene un formato válido." />
             ) : request.tipoInformacion === "PROVEEDOR" ? (
               providerProposal?.success ? (
                 <ProviderRequestDetail current={data.currentProvider} operation={request.operacion} proposal={providerProposal.data} />
@@ -438,7 +438,7 @@ function MaintenanceRequestDetail({ proposal }: { proposal: z.infer<typeof maint
 }
 
 function ActivityRequestDetail({ proposal }: { proposal: z.infer<typeof activitySchema> }) {
-  return <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6"><SectionTitle icon={<CalendarDays className="size-5" />} title="Actividad solicitada" /><div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Título" value={proposal.titulo} /><Detail label="Fecha" value={displayDate(proposal.fecha)} /><Detail label="Categoría" value={proposal.categoria} /><Detail label="Responsable" value={proposal.responsable} /><Detail label="Estado" value={activityStatusLabels[proposal.estado]} /><Detail label="Descripción" value={proposal.descripcion} /><Detail label="Observaciones" value={display(proposal.observaciones)} /></div></section>;
+  return <section className="rounded-2xl border border-[var(--line)] bg-white p-5 sm:p-6"><SectionTitle icon={<CalendarDays className="size-5" />} title="Novedad solicitada" /><div className="mt-5 grid gap-5 sm:grid-cols-2"><Detail label="Título" value={proposal.titulo} /><Detail label="Fecha" value={displayDate(proposal.fecha)} /><Detail label="Categoría" value={proposal.categoria} /><Detail label="Responsable" value={proposal.responsable} /><Detail label="Estado" value={activityStatusLabels[proposal.estado]} /><Detail label="Descripción" value={proposal.descripcion} /><Detail label="Observaciones" value={display(proposal.observaciones)} /></div></section>;
 }
 
 function OperationalDeleteDetail({ label, title }: { label: string; title?: string | null }) {

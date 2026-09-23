@@ -29,7 +29,7 @@ const navigation = [
   { label: "Proveedores", icon: BriefcaseBusiness, href: "/panel/proveedores" },
   { label: "Mantenimientos", icon: Wrench, href: "/panel/mantenimientos" },
   { label: "Evidencias", icon: FileCheck2, href: "/panel/evidencias" },
-  { label: "Actividades", icon: CalendarDays, href: "/panel/actividades" },
+  { label: "Novedades", icon: CalendarDays, href: "/panel/actividades" },
   { label: "Historial", icon: History, href: "/panel/historial" },
   { label: "Configuración", icon: Settings },
 ];

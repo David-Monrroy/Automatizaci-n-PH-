@@ -134,11 +134,12 @@ function flatten(value: unknown, prefix = ""): Array<[string, string]> {
 }
 
 function label(value: string) {
+  if (value === "ACTIVIDAD" || value === "ACTIVIDAD_INFORME") return "Novedad";
   return value.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLocaleLowerCase("es-CO").replace(/^./, (character) => character.toUpperCase());
 }
 
 function actionLabel(value: string) {
-  return label(value);
+  return label(value).replace(/\bActividad\b/g, "Novedad");
 }
 
 function formatDate(value: Date) {

@@ -270,27 +270,27 @@ async function applyMaintenanceRequest(
 
 async function applyActivityRequest(transaction: AppTransaction, actor: Actor, targetId: string | null, operation: "NUEVA" | "ACTUALIZACION" | "ELIMINACION", rawData: Record<string, unknown>, requesterName: string, requesterEmail: string, requestId: string) {
   if (operation === "ELIMINACION") {
-    if (!targetId) throw new Error("La solicitud no contiene una actividad válida");
+    if (!targetId) throw new Error("La solicitud no contiene una novedad válida");
     const [existing] = await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, targetId)).limit(1);
-    if (!existing) throw new Error("La actividad relacionada ya no existe");
-    if (!existing.activo) throw new Error("La actividad ya se encuentra inactiva");
+    if (!existing) throw new Error("La novedad relacionada ya no existe");
+    if (!existing.activo) throw new Error("La novedad ya se encuentra inactiva");
     await transaction.update(actividadesInforme).set({ activo: false, updatedAt: new Date() }).where(eq(actividadesInforme.id, targetId));
     await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "INACTIVAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: { activo: false } });
     return targetId;
   }
   const values = activitySchema.parse(recordValue(rawData.actividad));
   if (operation === "ACTUALIZACION") {
-    if (!targetId) throw new Error("La solicitud no contiene una actividad válida");
+    if (!targetId) throw new Error("La solicitud no contiene una novedad válida");
     const [existing] = await transaction.select().from(actividadesInforme).where(eq(actividadesInforme.id, targetId)).limit(1);
-    if (!existing?.activo) throw new Error("La actividad relacionada ya no existe");
+    if (!existing?.activo) throw new Error("La novedad relacionada ya no existe");
     const [updated] = await transaction.update(actividadesInforme).set({ ...values, observaciones: values.observaciones || null, updatedAt: new Date() }).where(eq(actividadesInforme.id, targetId)).returning();
     await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "ACTUALIZAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: updated });
     return targetId;
   }
   const [counter] = await transaction.insert(actividadContadores).values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 }).onConflictDoUpdate({ target: actividadContadores.conjuntoId, set: { ultimoValor: sql`${actividadContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: actividadContadores.ultimoValor });
-  if (!counter) throw new Error("No fue posible generar el código de la actividad");
+  if (!counter) throw new Error("No fue posible generar el código de la novedad");
   const [created] = await transaction.insert(actividadesInforme).values({ conjuntoId: actor.conjuntoId!, codigo: `ACT-${String(counter.value).padStart(6, "0")}`, ...values, observaciones: values.observaciones || null, solicitanteNombre: requesterName, solicitanteCorreo: requesterEmail }).returning();
-  if (!created) throw new Error("No fue posible registrar la actividad");
+  if (!created) throw new Error("No fue posible registrar la novedad");
   await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "CREAR_ACTIVIDAD_DESDE_SOLICITUD", tipoRegistro: "ACTIVIDAD", registroId: created.id, solicitudId: requestId, datosNuevos: created });
   return created.id;
 }
@@ -984,11 +984,11 @@ function decisionError(error: unknown) {
     "El proveedor relacionado ya no está disponible",
     "No fue posible generar el código del mantenimiento",
     "No fue posible crear el mantenimiento",
-    "La solicitud no contiene una actividad válida",
-    "La actividad relacionada ya no existe",
-    "La actividad ya se encuentra inactiva",
-    "No fue posible generar el código de la actividad",
-    "No fue posible registrar la actividad",
+    "La solicitud no contiene una novedad válida",
+    "La novedad relacionada ya no existe",
+    "La novedad ya se encuentra inactiva",
+    "No fue posible generar el código de la novedad",
+    "No fue posible registrar la novedad",
   ]);
   if (error instanceof Error && (allowed.has(error.message) || error.message.startsWith("La placa "))) return error.message;
   return "No fue posible procesar la solicitud. Intenta nuevamente";

@@ -17,7 +17,7 @@ export const REQUEST_INFORMATION_LABELS = {
   OPERADOR_TURISTICO: "Operador turístico",
   PROVEEDOR: "Proveedor",
   MANTENIMIENTO: "Mantenimiento",
-  ACTIVIDAD_INFORME: "Actividad para informe",
+  ACTIVIDAD_INFORME: "Novedad del conjunto",
 } as const;
 
 export type RequestStatus = keyof typeof REQUEST_STATUS_LABELS;

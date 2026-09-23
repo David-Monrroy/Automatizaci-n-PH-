@@ -91,7 +91,7 @@ export default async function FormulariosPage() {
               url={providerRequestUrl}
             />
             <PublicFormLinkCard description="Permite solicitar nuevos mantenimientos, actualizaciones o inactivaciones con verificación del proveedor." kind="maintenance" title="Mantenimientos" url={maintenanceRequestUrl} />
-            <PublicFormLinkCard description="Permite registrar actividades operativas o solicitar cambios para los informes del conjunto." kind="activities" title="Actividades" url={activityRequestUrl} />
+            <PublicFormLinkCard description="Permite registrar novedades operativas o solicitar cambios para los informes del conjunto." kind="activities" title="Novedades" url={activityRequestUrl} />
             <PublicFormLinkCard description="Enlace permanente para que los proveedores identifiquen un mantenimiento abierto y registren sus evidencias al finalizar el trabajo." kind="evidence" title="Evidencias de mantenimiento" url={evidenceUrl} />
           </div>
         </section>
