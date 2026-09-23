@@ -3,6 +3,7 @@ import { providerFrequencies, providerFrequencyLabels } from "@/lib/providers";
 
 export type MaintenancePlanFormValues = {
   elementoServicio: string;
+  ubicacion: string;
   actividad: string;
   proveedorId: string;
   frecuencia: string;
@@ -13,7 +14,7 @@ export type MaintenancePlanFormValues = {
   observaciones: string;
 };
 
-const emptyValues: MaintenancePlanFormValues = { elementoServicio: "", actividad: "", proveedorId: "", frecuencia: "", responsableInterno: "", requiereEvidencia: true, diasAnticipacion: 3, fechaProgramada: "", observaciones: "" };
+const emptyValues: MaintenancePlanFormValues = { elementoServicio: "", ubicacion: "", actividad: "", proveedorId: "", frecuencia: "", responsableInterno: "", requiereEvidencia: true, diasAnticipacion: 3, fechaProgramada: "", observaciones: "" };
 
 export function MaintenancePlanForm({ action, providers, initialValues = emptyValues, includeFirstDate = true, submitLabel }: {
   action: (formData: FormData) => void | Promise<void>;
@@ -24,6 +25,7 @@ export function MaintenancePlanForm({ action, providers, initialValues = emptyVa
 }) {
   return <form action={action} className="grid gap-4 md:grid-cols-2">
     <Field defaultValue={initialValues.elementoServicio} label="Elemento o servicio" maxLength={180} name="elementoServicio" required />
+    <Field defaultValue={initialValues.ubicacion} label="Ubicación (opcional)" maxLength={240} name="ubicacion" />
     <Field defaultValue={initialValues.responsableInterno} label="Responsable interno" maxLength={180} name="responsableInterno" required />
     <label className="space-y-2 text-sm font-medium"><span>Proveedor</span><select className={inputClass} defaultValue={initialValues.proveedorId} name="proveedorId"><option value="">Sin proveedor asignado</option>{providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.nombre} · {provider.servicio}</option>)}</select></label>
     <label className="space-y-2 text-sm font-medium"><span>Frecuencia</span><select className={inputClass} defaultValue={initialValues.frecuencia} name="frecuencia"><option value="">Sin recurrencia definida</option>{providerFrequencies.map((frequency) => <option key={frequency} value={frequency}>{providerFrequencyLabels[frequency]}</option>)}</select></label>

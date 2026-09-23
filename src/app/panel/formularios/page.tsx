@@ -28,6 +28,7 @@ export default async function FormulariosPage() {
   const providerRequestUrl = `${baseUrl}/c/${tenant.slug}/proveedores`;
   const maintenanceRequestUrl = `${baseUrl}/c/${tenant.slug}/mantenimientos`;
   const activityRequestUrl = `${baseUrl}/c/${tenant.slug}/actividades`;
+  const evidenceUrl = `${baseUrl}/c/${tenant.slug}/evidencias`;
 
   return (
     <AppShell active="Formularios" actor={actor}>
@@ -53,7 +54,7 @@ export default async function FormulariosPage() {
             </div>
             <div className="grid min-w-40 grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
-                <p className="text-2xl font-semibold">6</p>
+                <p className="text-2xl font-semibold">7</p>
                 <p className="mt-1 text-xs text-teal-50/80">Disponible</p>
               </div>
               <div className="rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
@@ -91,6 +92,7 @@ export default async function FormulariosPage() {
             />
             <PublicFormLinkCard description="Permite solicitar nuevos mantenimientos, actualizaciones o inactivaciones con verificación del proveedor." kind="maintenance" title="Mantenimientos" url={maintenanceRequestUrl} />
             <PublicFormLinkCard description="Permite registrar actividades operativas o solicitar cambios para los informes del conjunto." kind="activities" title="Actividades" url={activityRequestUrl} />
+            <PublicFormLinkCard description="Enlace permanente para que los proveedores identifiquen un mantenimiento abierto y registren sus evidencias al finalizar el trabajo." kind="evidence" title="Evidencias de mantenimiento" url={evidenceUrl} />
           </div>
         </section>
 
@@ -102,7 +104,7 @@ export default async function FormulariosPage() {
             <div>
               <h2 className="font-semibold">Preparado para nuevos formularios</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
-                Los próximos enlaces, como evidencias de mantenimiento u otros procesos públicos, aparecerán en este mismo espacio cuando estén disponibles.
+                Los próximos formularios públicos aparecerán en este mismo espacio cuando estén disponibles.
               </p>
               <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
                 <FileCheck2 className="size-3.5" /> Próximas fases

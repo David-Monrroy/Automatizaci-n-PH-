@@ -29,6 +29,7 @@ function detailPath(id: string) { return `/panel/mantenimientos/${id}`; }
 function planInput(data: FormData) {
   return {
     elementoServicio: field(data, "elementoServicio"),
+    ubicacion: field(data, "ubicacion"),
     actividad: field(data, "actividad"),
     proveedorId: field(data, "proveedorId"),
     frecuencia: field(data, "frecuencia"),
@@ -65,7 +66,7 @@ export async function createMaintenanceAction(formData: FormData): Promise<void>
       const providerId = await validateProvider(transaction, values.proveedorId);
       const [counter] = await transaction.insert(mantenimientoContadores).values({ conjuntoId: actor.conjuntoId!, ultimoValor: 1 }).onConflictDoUpdate({ target: mantenimientoContadores.conjuntoId, set: { ultimoValor: sql`${mantenimientoContadores.ultimoValor} + 1`, updatedAt: new Date() } }).returning({ value: mantenimientoContadores.ultimoValor });
       if (!counter) throw new Error("No fue posible generar el código del mantenimiento");
-      const [plan] = await transaction.insert(planesMantenimiento).values({ conjuntoId: actor.conjuntoId!, codigo: `MANT-${String(counter.value).padStart(6, "0")}`, elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: providerId, frecuencia: optional(values.frecuencia), responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: optional(values.observaciones) }).returning();
+      const [plan] = await transaction.insert(planesMantenimiento).values({ conjuntoId: actor.conjuntoId!, codigo: `MANT-${String(counter.value).padStart(6, "0")}`, elementoServicio: values.elementoServicio, ubicacion: optional(values.ubicacion), actividad: values.actividad, proveedorId: providerId, frecuencia: optional(values.frecuencia), responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: optional(values.observaciones) }).returning();
       if (!plan) throw new Error("No fue posible crear el mantenimiento");
       const firstYear = Number(values.fechaProgramada.slice(0, 4));
       const executions = await insertRecurringExecutions(transaction, { tenantId: actor.conjuntoId!, planId: plan.id, firstDate: values.fechaProgramada, frequency: values.frecuencia || null, daysBefore: values.diasAnticipacion, requiresEvidence: values.requiereEvidencia, throughYear: firstYear + 1 });
@@ -118,7 +119,7 @@ export async function updateMaintenancePlanAction(planId: string, executionId: s
       const [existing] = await transaction.select().from(planesMantenimiento).where(eq(planesMantenimiento.id, id)).limit(1);
       if (!existing) throw new Error("El plan de mantenimiento no existe");
       const providerId = await validateProvider(transaction, values.proveedorId);
-      const [updated] = await transaction.update(planesMantenimiento).set({ elementoServicio: values.elementoServicio, actividad: values.actividad, proveedorId: providerId, frecuencia: optional(values.frecuencia), responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: optional(values.observaciones), updatedAt: new Date() }).where(eq(planesMantenimiento.id, id)).returning();
+      const [updated] = await transaction.update(planesMantenimiento).set({ elementoServicio: values.elementoServicio, ubicacion: optional(values.ubicacion), actividad: values.actividad, proveedorId: providerId, frecuencia: optional(values.frecuencia), responsableInterno: values.responsableInterno, requiereEvidencia: values.requiereEvidencia, diasAnticipacion: values.diasAnticipacion, observaciones: optional(values.observaciones), updatedAt: new Date() }).where(eq(planesMantenimiento.id, id)).returning();
       if (!updated) throw new Error("El plan de mantenimiento no existe");
       await audit(transaction, actor, { accion: "ACTUALIZAR_PLAN_MANTENIMIENTO", registroId: id, anteriores: existing, nuevos: updated, metadata });
     });

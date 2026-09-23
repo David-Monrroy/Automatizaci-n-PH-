@@ -1,6 +1,6 @@
 "use client";
 
-import { BriefcaseBusiness, CalendarDays, Check, Copy, ExternalLink, Link2, TriangleAlert, UserRound, UserRoundCheck, UserRoundCog, Wrench } from "lucide-react";
+import { BriefcaseBusiness, CalendarDays, Check, Copy, ExternalLink, FileCheck2, Link2, TriangleAlert, UserRound, UserRoundCheck, UserRoundCog, Wrench } from "lucide-react";
 import { useState } from "react";
 
 export function PublicFormLinkCard({
@@ -10,7 +10,7 @@ export function PublicFormLinkCard({
   description = "Comparte este formulario para registrar propietarios o solicitar actualizaciones y eliminaciones de información.",
 }: {
   url: string;
-  kind?: "owners" | "employees" | "operators" | "providers" | "maintenance" | "activities";
+  kind?: "owners" | "employees" | "operators" | "providers" | "maintenance" | "activities" | "evidence";
   title?: string;
   description?: string;
 }) {
@@ -43,7 +43,7 @@ export function PublicFormLinkCard({
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="flex min-w-0 items-start gap-4">
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-teal-50 text-[var(--primary)]">
-              {kind === "employees" ? <UserRoundCheck className="size-6" /> : kind === "operators" ? <UserRoundCog className="size-6" /> : kind === "providers" ? <BriefcaseBusiness className="size-6" /> : kind === "maintenance" ? <Wrench className="size-6" /> : kind === "activities" ? <CalendarDays className="size-6" /> : <UserRound className="size-6" />}
+              {kind === "employees" ? <UserRoundCheck className="size-6" /> : kind === "operators" ? <UserRoundCog className="size-6" /> : kind === "providers" ? <BriefcaseBusiness className="size-6" /> : kind === "maintenance" ? <Wrench className="size-6" /> : kind === "activities" ? <CalendarDays className="size-6" /> : kind === "evidence" ? <FileCheck2 className="size-6" /> : <UserRound className="size-6" />}
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">

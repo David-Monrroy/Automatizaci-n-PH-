@@ -533,6 +533,7 @@ export const planesMantenimiento = pgTable(
     conjuntoId: uuid("conjunto_id").notNull().references(() => conjuntos.id, { onDelete: "restrict" }),
     codigo: varchar("codigo", { length: 24 }).notNull(),
     elementoServicio: varchar("elemento_servicio", { length: 180 }).notNull(),
+    ubicacion: varchar("ubicacion", { length: 240 }),
     actividad: text("actividad").notNull(),
     proveedorId: uuid("proveedor_id"),
     frecuencia: varchar("frecuencia", { length: 80 }),
@@ -622,6 +623,14 @@ export const evidenciasMantenimiento = pgTable(
     codigo: varchar("codigo", { length: 24 }).notNull(),
     actividadRealizada: text("actividad_realizada").notNull(),
     fechaEjecucion: date("fecha_ejecucion").notNull(),
+    tecnicoNombre: varchar("tecnico_nombre", { length: 180 }),
+    tecnicoDocumento: varchar("tecnico_documento", { length: 40 }),
+    horaInicio: time("hora_inicio", { precision: 0 }),
+    horaFin: time("hora_fin", { precision: 0 }),
+    resultado: varchar("resultado", { length: 24 }),
+    hallazgos: text("hallazgos"),
+    materiales: text("materiales"),
+    recomendaciones: text("recomendaciones"),
     tipoEvidencia: varchar("tipo_evidencia", { length: 80 }).notNull(),
     storageKey: text("storage_key").notNull(),
     nombreArchivo: varchar("nombre_archivo", { length: 255 }).notNull(),
@@ -641,6 +650,29 @@ export const evidenciasMantenimiento = pgTable(
     foreignKey({ columns: [table.conjuntoId, table.ejecucionId], foreignColumns: [mantenimientoEjecuciones.conjuntoId, mantenimientoEjecuciones.id], name: "evidencias_mantenimiento_ejecucion_fk" }).onDelete("restrict"),
     index("evidencias_mantenimiento_conjunto_estado_idx").on(table.conjuntoId, table.estado, table.createdAt),
     check("evidencias_mantenimiento_tamano_check", sql`${table.tamanoBytes} > 0 and ${table.tamanoBytes} <= 10485760`),
+    check("evidencias_mantenimiento_resultado_check", sql`${table.resultado} is null or ${table.resultado} in ('COMPLETADO', 'PARCIAL', 'NO_REALIZADO')`),
+    check("evidencias_mantenimiento_horas_check", sql`${table.horaFin} is null or ${table.horaInicio} is null or ${table.horaFin} > ${table.horaInicio}`),
+  ],
+);
+
+export const evidenciaArchivos = pgTable(
+  "evidencia_archivos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conjuntoId: uuid("conjunto_id").notNull(),
+    evidenciaId: uuid("evidencia_id").notNull(),
+    categoria: varchar("categoria", { length: 20 }).notNull(),
+    storageKey: text("storage_key").notNull(),
+    nombreArchivo: varchar("nombre_archivo", { length: 255 }).notNull(),
+    mimeType: varchar("mime_type", { length: 120 }).notNull(),
+    tamanoBytes: bigint("tamano_bytes", { mode: "number" }).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({ columns: [table.conjuntoId, table.evidenciaId], foreignColumns: [evidenciasMantenimiento.conjuntoId, evidenciasMantenimiento.id], name: "evidencia_archivos_evidencia_fk" }).onDelete("restrict"),
+    index("evidencia_archivos_evidencia_idx").on(table.evidenciaId, table.categoria),
+    check("evidencia_archivos_categoria_check", sql`${table.categoria} in ('ANTES', 'DESPUES', 'SOPORTE')`),
+    check("evidencia_archivos_tamano_check", sql`${table.tamanoBytes} > 0 and ${table.tamanoBytes} <= 10485760`),
   ],
 );
 

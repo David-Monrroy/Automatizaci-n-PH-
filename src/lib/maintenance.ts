@@ -19,6 +19,12 @@ export const maintenanceValidationLabels = {
 } as const;
 
 export const evidenceStatusLabels = { PENDIENTE: "Pendiente", APROBADA: "Aprobada", RECHAZADA: "Rechazada" } as const;
+export const evidenceResults = ["COMPLETADO", "PARCIAL", "NO_REALIZADO"] as const;
+export const evidenceResultLabels: Record<(typeof evidenceResults)[number], string> = {
+  COMPLETADO: "Trabajo completado",
+  PARCIAL: "Trabajo completado parcialmente",
+  NO_REALIZADO: "Trabajo no realizado",
+};
 export const evidenceTypes = ["FOTOGRAFIA", "ACTA", "CERTIFICADO", "INFORME", "FACTURA", "OTRO"] as const;
 export const evidenceTypeLabels: Record<(typeof evidenceTypes)[number], string> = {
   FOTOGRAFIA: "Fotografía",
@@ -31,6 +37,7 @@ export const evidenceTypeLabels: Record<(typeof evidenceTypes)[number], string> 
 
 export const maintenancePlanDetailsSchema = z.object({
   elementoServicio: z.string().trim().min(2, "Escribe el elemento o servicio").max(180),
+  ubicacion: z.string().trim().max(240).default(""),
   actividad: z.string().trim().min(5, "Describe la actividad de mantenimiento").max(3000),
   proveedorId: z.union([z.uuid("Selecciona un proveedor válido"), z.literal("")]),
   frecuencia: z.union([z.enum(providerFrequencies), z.literal("")]),
@@ -52,8 +59,19 @@ export const scheduleMaintenanceSchema = z.object({
 export const publicEvidenceSchema = z.object({
   actividadRealizada: z.string().trim().min(5, "Describe la actividad realizada").max(3000),
   fechaEjecucion: z.iso.date("Selecciona la fecha de ejecución"),
-  tipoEvidencia: z.enum(evidenceTypes),
+  tecnicoNombre: z.string().trim().min(2, "Escribe el nombre del técnico").max(180),
+  tecnicoDocumento: z.string().trim().max(40),
+  horaInicio: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "La hora de inicio no es válida"), z.literal("")]),
+  horaFin: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "La hora de finalización no es válida"), z.literal("")]),
+  resultado: z.enum(evidenceResults),
+  hallazgos: z.string().trim().max(3000),
+  materiales: z.string().trim().max(3000),
+  recomendaciones: z.string().trim().max(3000),
   observaciones: z.string().trim().max(2000),
+}).superRefine((data, context) => {
+  if (data.horaInicio && data.horaFin && data.horaFin <= data.horaInicio) {
+    context.addIssue({ code: "custom", message: "La hora de finalización debe ser posterior a la hora de inicio", path: ["horaFin"] });
+  }
 });
 
 export function reminderDate(programmedDate: string, daysBefore: number) {

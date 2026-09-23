@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
     staticGenerationMaxConcurrency: 1,
     staticGenerationMinPagesPerWorker: 100,
     serverActions: {
-      bodySizeLimit: "11mb",
+      bodySizeLimit: "27mb",
     },
   },
 };
