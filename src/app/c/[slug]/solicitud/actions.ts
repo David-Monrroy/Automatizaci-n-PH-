@@ -170,6 +170,7 @@ function publicError(error: unknown) {
     "El nuevo correo no es válido",
     "Indica al menos un dato que deseas actualizar",
     "El propietario ya está registrado. Selecciona actualización",
+    "Ya existe una solicitud pendiente para ese documento",
     "No encontramos un propietario con ese documento",
     "El propietario está inactivo. Comunícate con la administración",
     "El propietario no tiene un correo registrado. Comunícate con la administración",
@@ -237,6 +238,10 @@ export async function createPublicRequestAction(slug: string, formData: FormData
         .where(and(eq(solicitudVerificaciones.direccionIp, metadata.ip), gte(solicitudVerificaciones.createdAt, oneHourAgo)));
       if ((recent?.total ?? 0) >= 5) throw new Error("Has enviado demasiadas solicitudes. Intenta nuevamente en una hora");
 
+      if (values.operacion === "NUEVA") {
+        await transaction.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenant.id}:${values.numeroDocumento}`}))`);
+      }
+
       const [existingOwner] = await transaction
         .select({
           id: propietarios.id,
@@ -246,15 +251,23 @@ export async function createPublicRequestAction(slug: string, formData: FormData
           activo: propietarios.activo,
         })
         .from(propietarios)
-        .where(
-          and(
-            eq(propietarios.tipoDocumento, values.tipoDocumento),
-            eq(propietarios.numeroDocumento, values.numeroDocumento),
-          ),
-        )
+        .where(eq(propietarios.numeroDocumento, values.numeroDocumento))
         .limit(1);
       if (values.operacion === "NUEVA" && existingOwner) {
         throw new Error("El propietario ya está registrado. Selecciona actualización");
+      }
+      if (values.operacion === "NUEVA") {
+        const [pendingRequest] = await transaction
+          .select({ id: solicitudes.id })
+          .from(solicitudes)
+          .where(and(
+            eq(solicitudes.operacion, "NUEVA"),
+            eq(solicitudes.tipoInformacion, "PROPIETARIO"),
+            inArray(solicitudes.estado, ["PENDIENTE_VERIFICACION", "PENDIENTE"]),
+            sql`${solicitudes.datosPropuestos}->'propietario'->>'numeroDocumento' = ${values.numeroDocumento}`,
+          ))
+          .limit(1);
+        if (pendingRequest) throw new Error("Ya existe una solicitud pendiente para ese documento");
       }
       if (values.operacion !== "NUEVA" && !existingOwner) {
         throw new Error("No encontramos un propietario con ese documento");
