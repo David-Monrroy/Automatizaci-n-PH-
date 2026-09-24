@@ -22,7 +22,7 @@ export default async function MaintenanceSchedulePage({ searchParams }: PageProp
   const rows = await withActorContext(actor, (transaction) => loadMaintenanceSchedule(transaction, year));
   const planned = rows.reduce((total, row) => total + row.executions.length, 0);
   const pendingDefinitions = rows.filter(isPendingScheduleRow).length;
-  const referenceDate = year === currentYear ? dateInBogota() : `${year}-12-31`;
+  const referenceDate = dateInBogota();
 
   return <AppShell active="Mantenimientos" actor={actor}><div className="mx-auto w-full max-w-[1700px] min-w-0">
     <Notice message={params.message} type={params.type} />
@@ -57,7 +57,7 @@ function statusClass(status: ScheduleExecution["status"]) {
   return "bg-amber-300 text-amber-950 ring-1 ring-inset ring-amber-500 shadow-sm";
 }
 
-function ContractBadge({ value }: { value: string }) { const color = value === "VIGENTE" || value === "NO REQUIERE" ? "border-emerald-400 bg-emerald-200 text-emerald-950" : value === "PRÓXIMO" ? "border-blue-400 bg-blue-200 text-blue-950" : value === "VENCIDO" ? "border-red-400 bg-red-200 text-red-950" : "border-amber-400 bg-amber-200 text-amber-950"; return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-sm ${color}`}>{value}</span>; }
+function ContractBadge({ value }: { value: string }) { const color = value === "ACTIVO" ? "border-emerald-400 bg-emerald-200 text-emerald-950" : value === "NO REQUIERE" ? "border-slate-400 bg-slate-200 text-slate-900" : "border-red-400 bg-red-200 text-red-950"; return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-sm ${color}`}>{value}</span>; }
 function Summary({ label, value, attention = false }: { label: string; value: number; attention?: boolean }) { return <article className={`rounded-2xl border bg-white p-5 ${attention ? "border-amber-200" : "border-[var(--line)]"}`}><p className="text-sm text-[var(--muted)]">{label}</p><p className="mt-2 text-3xl font-semibold">{value}</p></article>; }
 function Legend() { return <div className="flex flex-wrap gap-3 text-[11px] font-medium text-slate-700"><Key color="bg-amber-400 ring-amber-600" label="Pendiente" /><Key color="bg-emerald-500 ring-emerald-700" label="Finalizada" /><Key color="bg-red-500 ring-red-700" label="Vencida" /><Key color="bg-slate-500 ring-slate-700" label="Cancelada" /></div>; }
 function Key({ color, label }: { color: string; label: string }) { return <span className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-full ring-1 ring-offset-1 ${color}`} />{label}</span>; }

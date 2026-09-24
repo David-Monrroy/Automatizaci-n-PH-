@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { validateEvidenceBytes } from "../../src/lib/evidence-file";
 import { reminderDate } from "../../src/lib/maintenance";
-import { recurringMaintenanceDates } from "../../src/lib/maintenance-schedule";
+import { maintenanceContractStatus, maintenanceScheduleCellValue, recurringMaintenanceDates, type MaintenanceScheduleRow, type ScheduleExecution } from "../../src/lib/maintenance-schedule";
 import { maintenancePlanOverview } from "../../src/lib/maintenance-overview";
 import { evidenceTokenHash } from "../../src/lib/evidence-token";
 
@@ -37,6 +37,25 @@ describe("mantenimientos", () => {
 
   it("no inventa recurrencias para mantenimientos según necesidad", () => {
     expect(recurringMaintenanceDates("2026-05-10", "SEGUN_NECESIDAD", 2027)).toEqual(["2026-05-10"]);
+  });
+
+  it("muestra únicamente el día real de las ejecuciones finalizadas en el cronograma", () => {
+    const pending: ScheduleExecution = { id: "pending", date: "2026-01-25", executedDate: null, status: "PENDIENTE", validationStatus: "PENDIENTE" };
+    const completed: ScheduleExecution = { id: "done", date: "2026-02-25", executedDate: "2026-02-27", status: "FINALIZADA", validationStatus: "APROBADA" };
+
+    expect(maintenanceScheduleCellValue([pending])).toBe("");
+    expect(maintenanceScheduleCellValue([completed])).toBe("27");
+  });
+
+  it("resume el contrato como activo, inactivo o no requerido", () => {
+    const row: MaintenanceScheduleRow = {
+      planId: "plan", code: "MANT-1", element: "Ascensor", activity: "Inspección", frequency: "MENSUAL", active: true,
+      providerName: "Proveedor", providerActive: true, requiresContract: true, contractStart: "2026-01-01", contractEnd: "2026-12-31", executions: [],
+    };
+
+    expect(maintenanceContractStatus(row, "2026-09-24")).toBe("ACTIVO");
+    expect(maintenanceContractStatus({ ...row, contractEnd: "2026-08-31" }, "2026-09-24")).toBe("INACTIVO");
+    expect(maintenanceContractStatus({ ...row, requiresContract: false }, "2026-09-24")).toBe("NO REQUIERE");
   });
 
   it("resume varias ejecuciones en un solo estado por plan", () => {

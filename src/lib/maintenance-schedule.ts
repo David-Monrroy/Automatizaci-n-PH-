@@ -16,6 +16,7 @@ const frequencyMonths: Partial<Record<ProviderFrequency, number>> = {
 export type ScheduleExecution = {
   id: string;
   date: string;
+  executedDate: string | null;
   status: "PENDIENTE" | "FINALIZADA" | "CANCELADA" | "VENCIDA";
   validationStatus: "NO_REQUERIDA" | "PENDIENTE" | "APROBADA" | "RECHAZADA";
 };
@@ -104,6 +105,7 @@ export async function loadMaintenanceSchedule(transaction: AppTransaction, year:
       contractEnd: proveedores.fechaFinContrato,
       executionId: mantenimientoEjecuciones.id,
       executionDate: mantenimientoEjecuciones.fechaProgramada,
+      executedDate: mantenimientoEjecuciones.fechaEjecucion,
       executionStatus: mantenimientoEjecuciones.estado,
       validationStatus: mantenimientoEjecuciones.estadoValidacion,
     })
@@ -141,19 +143,23 @@ export async function loadMaintenanceSchedule(transaction: AppTransaction, year:
     }
     if (record.executionId && record.executionDate && record.executionStatus && record.validationStatus) {
       const effectiveStatus = record.executionStatus === "PENDIENTE" && record.executionDate < dateInBogota() ? "VENCIDA" : record.executionStatus;
-      row.executions.push({ id: record.executionId, date: record.executionDate, status: effectiveStatus, validationStatus: record.validationStatus });
+      row.executions.push({ id: record.executionId, date: record.executionDate, executedDate: record.executedDate, status: effectiveStatus, validationStatus: record.validationStatus });
     }
   }
   return [...grouped.values()];
 }
 
 export function maintenanceContractStatus(row: MaintenanceScheduleRow, referenceDate: string) {
-  if (!row.providerName) return "POR DEFINIR";
+  if (!row.providerName || row.providerActive === false) return "INACTIVO";
   if (!row.requiresContract) return "NO REQUIERE";
-  if (!row.contractStart || !row.contractEnd) return "PENDIENTE";
-  if (row.contractEnd < referenceDate) return "VENCIDO";
-  if (row.contractStart > referenceDate) return "PRÓXIMO";
-  return "VIGENTE";
+  if (!row.contractStart || !row.contractEnd) return "INACTIVO";
+  return row.contractStart <= referenceDate && row.contractEnd >= referenceDate ? "ACTIVO" : "INACTIVO";
+}
+
+export function maintenanceScheduleCellValue(executions: ScheduleExecution[]) {
+  return executions
+    .flatMap((execution) => execution.status === "FINALIZADA" && execution.executedDate ? [Number(execution.executedDate.slice(8, 10))] : [])
+    .join(", ");
 }
 
 export function isPendingScheduleRow(row: MaintenanceScheduleRow) {
