@@ -31,6 +31,7 @@ export function maintenancePlanOverview(executions: MaintenanceOverviewExecution
   const yearPrefix = `${year}-`;
   const yearExecutions = available.filter((execution) => execution.date.startsWith(yearPrefix));
   const yearCompleted = yearExecutions.filter((execution) => execution.status === "FINALIZADA").length;
+  const yearPending = yearExecutions.length - yearCompleted;
   const evidencePending = ordered.some((execution) => execution.validationStatus === "PENDIENTE" && !["FINALIZADA", "CANCELADA"].includes(execution.status) && (execution.status === "EN_CURSO" || execution.date <= today));
 
   return {
@@ -39,6 +40,7 @@ export function maintenancePlanOverview(executions: MaintenanceOverviewExecution
     totalExecutions: ordered.length,
     yearTotal: yearExecutions.length,
     yearCompleted,
+    yearPending,
     progress: yearExecutions.length ? Math.round((yearCompleted / yearExecutions.length) * 100) : 0,
     evidencePending,
   };

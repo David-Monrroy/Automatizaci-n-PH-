@@ -50,6 +50,8 @@ describe("mantenimientos", () => {
     expect(overview.focus?.id).toBe("two");
     expect(overview.yearCompleted).toBe(1);
     expect(overview.yearTotal).toBe(3);
+    expect(overview.yearPending).toBe(2);
+    expect(overview.progress).toBe(33);
   });
 
   it("prioriza la próxima ejecución sin marcar como pendiente la evidencia futura", () => {
