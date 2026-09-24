@@ -134,13 +134,13 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
                 <tbody className="divide-y divide-[var(--line)]">
                   {data.list.map((request) => (
                     <tr className="hover:bg-slate-50" key={request.id}>
-                      <td className="px-5 py-4"><p className="font-semibold text-[var(--primary)]">{request.codigo}</p><p className="mt-1 text-xs text-[var(--muted)]">{REQUEST_OPERATION_LABELS[request.operacion]}</p></td>
+                      <td className="px-5 py-4"><p className="font-semibold text-[var(--primary)]">{REQUEST_OPERATION_LABELS[request.operacion]}</p></td>
                       <td className="px-5 py-4"><p className="font-medium">{request.solicitanteNombre}</p><p className="mt-1 text-xs text-[var(--muted)]">{request.solicitanteCorreo}</p></td>
                       <td className="px-5 py-4">{REQUEST_INFORMATION_LABELS[request.tipoInformacion]}</td>
                       <td className="px-5 py-4">{request.referencia || "—"}</td>
                       <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${requestStatusClass(request.estado)}`}>{REQUEST_STATUS_LABELS[request.estado]}</span></td>
                       <td className="px-5 py-4 text-[var(--muted)]">{formatDate(request.createdAt)}</td>
-                      <td className="px-5 py-4"><Link aria-label={`Abrir ${request.codigo}`} className="inline-grid size-9 place-items-center rounded-lg border border-[var(--line)] text-[var(--primary)] hover:bg-teal-50" href={`/panel/solicitudes/${request.id}`}><ChevronRight className="size-4" /></Link></td>
+                      <td className="px-5 py-4"><Link aria-label="Abrir solicitud" className="inline-grid size-9 place-items-center rounded-lg border border-[var(--line)] text-[var(--primary)] hover:bg-teal-50" href={`/panel/solicitudes/${request.id}`}><ChevronRight className="size-4" /></Link></td>
                     </tr>
                   ))}
                 </tbody>

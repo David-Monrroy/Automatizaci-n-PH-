@@ -52,7 +52,7 @@ export function AppShell({
 
 async function AppShellContent({ actor, active, children }: { actor: Actor; active: string; children: ReactNode }) {
   const pendingRequests = await withActorContext(actor, (transaction) => transaction
-    .select({ id: solicitudes.id, codigo: solicitudes.codigo })
+    .select({ id: solicitudes.id })
     .from(solicitudes)
     .where(and(eq(solicitudes.estado, "PENDIENTE"), isNotNull(solicitudes.enviadaAt)))
     .orderBy(desc(solicitudes.createdAt))

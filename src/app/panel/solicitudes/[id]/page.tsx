@@ -212,8 +212,6 @@ export default async function SolicitudDetailPage({ params, searchParams }: Page
         <header className="mt-5 flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-[var(--primary)]">{request.codigo}</p>
-              <span className="text-sm text-[var(--muted)]">·</span>
               <p className="text-sm text-[var(--muted)]">{REQUEST_OPERATION_LABELS[request.operacion]}</p>
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h1>

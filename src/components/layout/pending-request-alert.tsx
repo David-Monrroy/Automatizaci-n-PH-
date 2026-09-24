@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type PendingRequest = { id: string; codigo: string };
+type PendingRequest = { id: string };
 
 export function PendingRequestAlert({ requests }: { requests: PendingRequest[] }) {
   const router = useRouter();
@@ -38,7 +38,7 @@ export function PendingRequestAlert({ requests }: { requests: PendingRequest[] }
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700"><BellRing className="size-4" /></span>
       <Link className="min-w-0 flex-1 rounded-lg outline-none transition hover:text-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500" href={`/panel/solicitudes/${request.id}`}>
         <p className="text-sm font-semibold">Nueva solicitud pendiente</p>
-        <p className="mt-0.5 text-sm leading-5 text-amber-800">{message} Abre {request.codigo} para revisarla.</p>
+        <p className="mt-0.5 text-sm leading-5 text-amber-800">{message} Presiona aquí para revisarla.</p>
       </Link>
       <button aria-label="Descartar notificación" className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-700 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500" onClick={dismiss} type="button"><X className="size-4" /></button>
     </div>
