@@ -16,8 +16,12 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { withActorContext } from "@/db/context";
+import { solicitudes } from "@/db/schema";
 import type { Actor } from "@/lib/authorization";
 import { LogoutButton } from "./logout-button";
+import { PendingRequestAlert } from "./pending-request-alert";
 
 const navigation = [
   { label: "Inicio", icon: Home, href: "/panel" },
@@ -43,6 +47,17 @@ export function AppShell({
   active?: string;
   children: ReactNode;
 }) {
+  return <AppShellContent actor={actor} active={active}>{children}</AppShellContent>;
+}
+
+async function AppShellContent({ actor, active, children }: { actor: Actor; active: string; children: ReactNode }) {
+  const pendingRequests = await withActorContext(actor, (transaction) => transaction
+    .select({ id: solicitudes.id, codigo: solicitudes.codigo })
+    .from(solicitudes)
+    .where(and(eq(solicitudes.estado, "PENDIENTE"), isNotNull(solicitudes.enviadaAt)))
+    .orderBy(desc(solicitudes.createdAt))
+    .limit(20));
+
   return (
     <div className="app-frame min-h-screen min-w-0 lg:fixed lg:inset-0 lg:grid lg:h-screen lg:grid-cols-[276px_minmax(0,1fr)] lg:overflow-hidden">
       <aside className="app-sidebar subtle-scrollbar border-b border-[var(--line)] p-4 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
@@ -116,7 +131,7 @@ export function AppShell({
           </div>
           <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 sm:inline-flex">Sesión protegida</span>
         </header>
-        <main className="app-content min-w-0 overflow-x-hidden p-5 sm:p-8 lg:p-9">{children}</main>
+        <main className="app-content min-w-0 overflow-x-hidden p-5 sm:p-8 lg:p-9"><PendingRequestAlert requests={pendingRequests} />{children}</main>
       </div>
     </div>
   );
