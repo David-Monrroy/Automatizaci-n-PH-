@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
@@ -14,22 +14,35 @@ export function PublicRequestForm({
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
 
   function showValidationAlert() {
-    const firstInvalid = formRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(":invalid");
-    const label = firstInvalid?.closest("label")?.querySelector("span")?.textContent?.trim();
+    const firstInvalid = firstInvalidField(formRef.current);
+    if (!firstInvalid) return;
+
+    firstInvalid.setAttribute("aria-invalid", "true");
+    const label = firstInvalid instanceof HTMLFieldSetElement
+      ? firstInvalid.dataset.requiredFileGroup
+      : firstInvalid.closest("label")?.querySelector("span")?.textContent?.trim();
     let message = "Completa los campos obligatorios para continuar.";
 
-    if (firstInvalid?.name === "consentimiento") {
+    if (firstInvalid instanceof HTMLInputElement && firstInvalid.name === "consentimiento") {
       message = "Debes confirmar la autorización para continuar.";
-    } else if (firstInvalid?.validity.valueMissing) {
+    } else if (firstInvalid instanceof HTMLFieldSetElement) {
+      message = firstInvalid.dataset.requiredFileGroup || message;
+    } else if (firstInvalid.validity.valueMissing) {
       message = label ? `Completa el campo “${label}”.` : message;
-    } else if (firstInvalid?.validity.typeMismatch || firstInvalid?.validity.patternMismatch) {
+    } else if (firstInvalid.validity.typeMismatch || firstInvalid.validity.patternMismatch) {
       message = label ? `Escribe un valor válido en “${label}”.` : "Escribe un valor válido para continuar.";
-    } else if (firstInvalid?.validity.tooShort) {
+    } else if (firstInvalid.validity.tooShort) {
       message = label ? `El campo “${label}” necesita más información.` : "Uno de los campos necesita más información.";
     }
 
     setValidationMessage(message);
-    window.requestAnimationFrame(() => firstInvalid?.focus());
+    window.requestAnimationFrame(() => {
+      firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      const focusTarget = firstInvalid instanceof HTMLFieldSetElement
+        ? firstInvalid.querySelector<HTMLElement>("input[type='file']")
+        : firstInvalid;
+      focusTarget?.focus({ preventScroll: true });
+    });
   }
 
   return (
@@ -37,13 +50,13 @@ export function PublicRequestForm({
       action={action}
       className="space-y-5"
       data-form-validation="managed"
-      onChange={() => setValidationMessage(null)}
-      onInvalid={(event) => {
-        event.preventDefault();
-        showValidationAlert();
+      noValidate
+      onChange={(event) => {
+        event.target.removeAttribute("aria-invalid");
+        setValidationMessage(null);
       }}
       onSubmit={(event) => {
-        if (!event.currentTarget.checkValidity()) {
+        if (firstInvalidField(event.currentTarget)) {
           event.preventDefault();
           showValidationAlert();
         }
@@ -62,4 +75,16 @@ export function PublicRequestForm({
       {children}
     </form>
   );
+}
+
+function firstInvalidField(form: HTMLFormElement | null) {
+  if (!form) return null;
+  const invalidControl = [...form.elements].find((element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+    (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)
+    && !element.disabled
+    && !element.validity.valid,
+  );
+  if (invalidControl) return invalidControl;
+  return [...form.querySelectorAll<HTMLFieldSetElement>("fieldset[data-required-file-group]")]
+    .find((group) => ![...group.querySelectorAll<HTMLInputElement>("input[type='file']")].some((input) => input.files?.length));
 }
