@@ -1,8 +1,8 @@
 "use client";
 
 import { CheckCircle2, LoaderCircle, ShieldCheck, X, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal, useFormStatus } from "react-dom";
 
 type Operation = "NUEVA" | "ACTUALIZACION" | "ELIMINACION";
 
@@ -18,14 +18,6 @@ export function RequestDecisionPanel({
   kind?: "request" | "evidence";
 }) {
   const [modal, setModal] = useState<"approve" | "reject" | null>(null);
-
-  useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setModal(null);
-    }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, []);
 
   const consequence = kind === "evidence"
     ? "La evidencia quedará aprobada y el mantenimiento se marcará como finalizado con la fecha informada."
@@ -89,16 +81,77 @@ export function RequestDecisionPanel({
 }
 
 function DecisionModal({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
-  return (
-    <div aria-labelledby="decision-title" aria-modal="true" className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }} role="dialog">
-      <div className="modal-panel w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 shadow-2xl sm:p-7">
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const appFrame = document.querySelector<HTMLElement>(".app-frame");
+    const appScroll = document.querySelector<HTMLElement>(".app-scroll");
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousBodyPaddingRight = document.body.style.paddingRight;
+    const previousScrollOverflow = appScroll?.style.overflow ?? "";
+    const previousScrollPaddingRight = appScroll?.style.paddingRight ?? "";
+    const bodyScrollbar = window.innerWidth - document.documentElement.clientWidth;
+    const panelScrollbar = appScroll ? appScroll.offsetWidth - appScroll.clientWidth : 0;
+
+    document.body.style.overflow = "hidden";
+    if (bodyScrollbar > 0) document.body.style.paddingRight = `${bodyScrollbar}px`;
+    if (appScroll) {
+      appScroll.style.overflow = "hidden";
+      if (panelScrollbar > 0) appScroll.style.paddingRight = `${panelScrollbar}px`;
+    }
+    if (appFrame) appFrame.inert = true;
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      const preferred = dialogRef.current?.querySelector<HTMLElement>("[autofocus]");
+      const firstControl = dialogRef.current?.querySelector<HTMLElement>("button, textarea, input, select, [tabindex]:not([tabindex='-1'])");
+      (preferred ?? firstControl ?? dialogRef.current)?.focus();
+    });
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const controls = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])")];
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      document.body.style.paddingRight = previousBodyPaddingRight;
+      if (appScroll) {
+        appScroll.style.overflow = previousScrollOverflow;
+        appScroll.style.paddingRight = previousScrollPaddingRight;
+      }
+      if (appFrame) appFrame.inert = false;
+      previousFocus?.focus();
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="modal-backdrop fixed inset-0 z-[100] overflow-y-auto bg-slate-950/55" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+      <div className="flex min-h-full items-center justify-center p-4 sm:p-6" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+      <div aria-labelledby={titleId} aria-modal="true" className="modal-panel subtle-scrollbar max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/80 bg-white p-6 shadow-[0_28px_90px_rgba(2,12,27,0.35)] sm:max-h-[calc(100dvh-3rem)] sm:p-7" ref={dialogRef} role="dialog" tabIndex={-1}>
         <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 className="text-xl font-semibold" id="decision-title">{title}</h2>
+          <h2 className="text-xl font-semibold" id={titleId}>{title}</h2>
           <button aria-label="Cerrar" className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={onClose} type="button"><X className="size-4" /></button>
         </div>
         {children}
       </div>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
