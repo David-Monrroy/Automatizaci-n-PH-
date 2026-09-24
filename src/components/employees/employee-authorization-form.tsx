@@ -72,7 +72,7 @@ export function EmployeeAuthorizationForm({
       <Field defaultValue={initialValues?.telefono} label="Teléfono" maxLength={40} name="telefono" type="tel" />
       <Field defaultValue={initialValues?.labor} label="Tipo de labor" maxLength={160} name="labor" placeholder="Ej. Servicio doméstico" required />
 
-      <fieldset className="rounded-xl border border-[var(--line)] p-4 md:col-span-2">
+      <fieldset className="rounded-xl border border-[var(--line)] p-4 md:col-span-2" data-required-group="Selecciona al menos un día autorizado.">
         <legend className="px-1 text-sm font-medium">Días autorizados</legend>
         <div className="mt-1 grid gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {weekDays.map((day) => (

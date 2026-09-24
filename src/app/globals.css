@@ -102,6 +102,18 @@ textarea:focus {
   box-shadow: 0 0 0 4px var(--focus-ring) !important;
 }
 
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14) !important;
+}
+
+fieldset[aria-invalid="true"] {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: #91a2a4;

@@ -36,6 +36,7 @@ export function PublicRequestForm({
     <form
       action={action}
       className="space-y-5"
+      data-form-validation="managed"
       onChange={() => setValidationMessage(null)}
       onInvalid={(event) => {
         event.preventDefault();
