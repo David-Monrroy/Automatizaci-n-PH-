@@ -122,9 +122,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
               <table className="w-full min-w-[900px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-600">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Solicitud</th>
+                    <th className="px-5 py-3 font-semibold">Tipo de solicitud</th>
                     <th className="px-5 py-3 font-semibold">Solicitante</th>
-                    <th className="px-5 py-3 font-semibold">Información</th>
                     <th className="px-5 py-3 font-semibold">Referencia</th>
                     <th className="px-5 py-3 font-semibold">Estado</th>
                     <th className="px-5 py-3 font-semibold">Fecha</th>
@@ -134,9 +133,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
                 <tbody className="divide-y divide-[var(--line)]">
                   {data.list.map((request) => (
                     <tr className="hover:bg-slate-50" key={request.id}>
-                      <td className="px-5 py-4"><p className="font-semibold text-[var(--primary)]">{REQUEST_OPERATION_LABELS[request.operacion]}</p></td>
+                      <td className="px-5 py-4"><p className="font-semibold text-[var(--primary)]">{REQUEST_INFORMATION_LABELS[request.tipoInformacion]}</p><p className="mt-1 text-xs text-[var(--muted)]">{REQUEST_OPERATION_LABELS[request.operacion]}</p></td>
                       <td className="px-5 py-4"><p className="font-medium">{request.solicitanteNombre}</p><p className="mt-1 text-xs text-[var(--muted)]">{request.solicitanteCorreo}</p></td>
-                      <td className="px-5 py-4">{REQUEST_INFORMATION_LABELS[request.tipoInformacion]}</td>
                       <td className="px-5 py-4">{request.referencia || "—"}</td>
                       <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${requestStatusClass(request.estado)}`}>{REQUEST_STATUS_LABELS[request.estado]}</span></td>
                       <td className="px-5 py-4 text-[var(--muted)]">{formatDate(request.createdAt)}</td>
