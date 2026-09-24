@@ -54,7 +54,6 @@ export function EvidenceMaintenanceSelector({ direct, options }: { direct: boole
 function MaintenanceSummary({ option }: { option: PublicEvidenceTarget }) {
   return <div className="min-w-0 flex-1">
     <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-950">{option.elemento_servicio}</p><span className={`rounded-full border px-2.5 py-1 text-xs font-bold shadow-sm ${maintenanceStatusStyles[option.estado]}`}>{maintenanceStatusLabels[option.estado]}</span></div>
-    <p className="mt-1 text-xs font-bold text-[var(--primary)]">{option.plan_codigo}</p>
     <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-700">{option.actividad}</p>
     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--muted)]"><span className="inline-flex items-center gap-1.5"><CalendarDays className="size-3.5" /> {displayDate(option.fecha_programada)}</span><span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5" /> {option.ubicacion || "Ubicación no registrada"}</span></div>
   </div>;
