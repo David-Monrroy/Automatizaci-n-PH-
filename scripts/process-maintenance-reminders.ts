@@ -23,7 +23,7 @@ const due = await withSystemContext((transaction) => transaction
   .innerJoin(planesMantenimiento, eq(planesMantenimiento.id, mantenimientoEjecuciones.planId))
   .innerJoin(conjuntos, eq(conjuntos.id, mantenimientoEjecuciones.conjuntoId))
   .leftJoin(proveedores, eq(proveedores.id, planesMantenimiento.proveedorId))
-  .where(and(lte(mantenimientoEjecuciones.fechaRecordatorio, today), inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "EN_CURSO", "VENCIDA"]), eq(planesMantenimiento.activo, true))));
+  .where(and(lte(mantenimientoEjecuciones.fechaRecordatorio, today), inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "VENCIDA"]), eq(planesMantenimiento.activo, true))));
 
 let sent = 0; let failed = 0; let skipped = 0;
 for (const item of due) {

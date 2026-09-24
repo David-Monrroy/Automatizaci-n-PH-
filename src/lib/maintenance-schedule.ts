@@ -16,7 +16,7 @@ const frequencyMonths: Partial<Record<ProviderFrequency, number>> = {
 export type ScheduleExecution = {
   id: string;
   date: string;
-  status: "PENDIENTE" | "EN_CURSO" | "FINALIZADA" | "CANCELADA" | "VENCIDA";
+  status: "PENDIENTE" | "FINALIZADA" | "CANCELADA" | "VENCIDA";
   validationStatus: "NO_REQUERIDA" | "PENDIENTE" | "APROBADA" | "RECHAZADA";
 };
 

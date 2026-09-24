@@ -2,13 +2,19 @@ import { z } from "zod";
 
 import { providerFrequencies, providerFrequencyLabels } from "@/lib/providers";
 
-export const maintenanceStatuses = ["PENDIENTE", "EN_CURSO", "FINALIZADA", "CANCELADA", "VENCIDA"] as const;
+export const maintenanceStatuses = ["PENDIENTE", "FINALIZADA", "CANCELADA", "VENCIDA"] as const;
 export const maintenanceStatusLabels: Record<(typeof maintenanceStatuses)[number], string> = {
   PENDIENTE: "Pendiente",
-  EN_CURSO: "En curso",
   FINALIZADA: "Finalizada",
   CANCELADA: "Cancelada",
   VENCIDA: "Vencida",
+};
+
+export const maintenanceStatusStyles: Record<(typeof maintenanceStatuses)[number], string> = {
+  PENDIENTE: "border-amber-400 bg-amber-200 text-amber-950",
+  FINALIZADA: "border-emerald-500 bg-emerald-200 text-emerald-950",
+  CANCELADA: "border-slate-400 bg-slate-300 text-slate-950",
+  VENCIDA: "border-red-500 bg-red-200 text-red-950",
 };
 
 export const maintenanceValidationLabels = {

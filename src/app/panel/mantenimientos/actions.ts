@@ -14,12 +14,11 @@ import type { Actor } from "@/lib/authorization";
 import { maintenanceReminderEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { evidenceTokenHash } from "@/lib/evidence-token";
-import { dateInBogota, maintenancePlanDetailsSchema, maintenancePlanSchema, maintenanceStatuses, reminderDate, scheduleMaintenanceSchema } from "@/lib/maintenance";
+import { maintenancePlanDetailsSchema, maintenancePlanSchema, reminderDate, scheduleMaintenanceSchema } from "@/lib/maintenance";
 import { insertRecurringExecutions } from "@/lib/maintenance-schedule";
 import { requireTenantAdmin } from "@/lib/tenant";
 
 const uuidSchema = z.uuid("El mantenimiento no es válido");
-const statusSchema = z.enum(maintenanceStatuses);
 const yearSchema = z.coerce.number().int().min(2020).max(2100);
 function field(data: FormData, name: string) { return String(data.get(name) ?? ""); }
 function optional(value: string) { return value || null; }
@@ -163,27 +162,6 @@ export async function rescheduleMaintenanceAction(executionId: string, formData:
   } catch (error) { finish(path, "error", errorMessage(error)); }
   revalidatePath("/panel/mantenimientos"); revalidatePath("/panel/mantenimientos/cronograma"); revalidatePath(path); revalidatePath("/panel");
   finish(path, "success", "Fecha reprogramada correctamente");
-}
-
-export async function changeMaintenanceStatusAction(executionId: string, targetStatus: string, formData: FormData): Promise<void> {
-  const actor = await requireTenantAdmin(); const metadata = await requestMetadata(); const path = detailPath(executionId);
-  try {
-    const id = uuidSchema.parse(executionId); const status = statusSchema.parse(targetStatus);
-    await withActorContext(actor, async (transaction) => {
-      await transaction.execute(sql`select id from mantenimiento_ejecuciones where id = ${id} for update`);
-      const [existing] = await transaction.select({ execution: mantenimientoEjecuciones, plan: planesMantenimiento }).from(mantenimientoEjecuciones).innerJoin(planesMantenimiento, eq(planesMantenimiento.id, mantenimientoEjecuciones.planId)).where(eq(mantenimientoEjecuciones.id, id)).limit(1);
-      if (!existing) throw new Error("La ejecución de mantenimiento no existe");
-      if (["FINALIZADA", "CANCELADA"].includes(existing.execution.estado)) throw new Error("La ejecución ya está cerrada");
-      if (status === "FINALIZADA" && existing.plan.requiereEvidencia) throw new Error("Este mantenimiento solo finaliza al aprobar su evidencia");
-      if (!["PENDIENTE", "EN_CURSO", "FINALIZADA", "CANCELADA"].includes(status)) throw new Error("Selecciona un estado válido");
-      const executionDate = status === "FINALIZADA" ? (field(formData, "fechaEjecucion") || dateInBogota()) : existing.execution.fechaEjecucion;
-      const [updated] = await transaction.update(mantenimientoEjecuciones).set({ estado: status, estadoValidacion: status === "FINALIZADA" ? "NO_REQUERIDA" : existing.execution.estadoValidacion, fechaEjecucion: executionDate, observaciones: optional(field(formData, "observaciones")) ?? existing.execution.observaciones, updatedAt: new Date() }).where(eq(mantenimientoEjecuciones.id, id)).returning();
-      if (!updated) throw new Error("No fue posible actualizar el mantenimiento");
-      await audit(transaction, actor, { accion: `CAMBIAR_ESTADO_MANTENIMIENTO_${status}`, registroId: id, anteriores: existing.execution, nuevos: updated, metadata });
-    });
-  } catch (error) { finish(path, "error", errorMessage(error)); }
-  revalidatePath("/panel/mantenimientos"); revalidatePath(path); revalidatePath("/panel");
-  finish(path, "success", "Estado del mantenimiento actualizado");
 }
 
 export async function toggleMaintenancePlanAction(planId: string, executionId: string): Promise<void> {

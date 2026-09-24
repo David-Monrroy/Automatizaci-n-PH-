@@ -56,7 +56,7 @@ export default async function PanelPage() {
         eq(operadorGestiones.autorizaGestion, true),
         eq(operadoresTuristicos.activo, true),
       ));
-    const [maintenanceSummary] = await transaction.select({ total: count() }).from(mantenimientoEjecuciones).where(and(inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "EN_CURSO", "VENCIDA"]), gte(mantenimientoEjecuciones.fechaProgramada, today)));
+    const [maintenanceSummary] = await transaction.select({ total: count() }).from(mantenimientoEjecuciones).where(and(inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "VENCIDA"]), gte(mantenimientoEjecuciones.fechaProgramada, today)));
     const [evidenceSummary] = await transaction.select({ total: count() }).from(evidenciasMantenimiento).where(eq(evidenciasMantenimiento.estado, "PENDIENTE"));
     return {
       units: unitSummary?.total ?? 0,

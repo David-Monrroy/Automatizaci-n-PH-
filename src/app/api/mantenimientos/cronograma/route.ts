@@ -58,11 +58,10 @@ function scheduleSheet(rows: MaintenanceScheduleRow[], year: number, tenantName:
   data.push(Array<Cell>(16).fill(null));
   data.push([
     styledCell("CONVENCIONES", { backgroundColor: "#DDEFEA", fontWeight: "bold", align: "center" }),
-    styledCell("Pendiente", { backgroundColor: "#FEF3C7", align: "center" }),
-    styledCell("En curso", { backgroundColor: "#DBEAFE", align: "center" }),
-    styledCell("Finalizada", { backgroundColor: "#D1FAE5", align: "center" }),
-    styledCell("Vencida", { backgroundColor: "#FEE2E2", align: "center" }),
-    styledCell("Cancelada", { backgroundColor: "#E2E8F0", align: "center" }),
+    styledCell("Pendiente", { backgroundColor: "#FDE68A", textColor: "#78350F", fontWeight: "bold", align: "center" }),
+    styledCell("Finalizada", { backgroundColor: "#86EFAC", textColor: "#14532D", fontWeight: "bold", align: "center" }),
+    styledCell("Vencida", { backgroundColor: "#FCA5A5", textColor: "#7F1D1D", fontWeight: "bold", align: "center" }),
+    styledCell("Cancelada", { backgroundColor: "#CBD5E1", textColor: "#1E293B", fontWeight: "bold", align: "center" }),
   ]);
   return data;
 }
@@ -77,11 +76,10 @@ function monthValue(executions: ScheduleExecution[]) {
 
 function executionFill(executions: ScheduleExecution[]) {
   if (!executions.length) return undefined;
-  if (executions.some((execution) => execution.status === "VENCIDA")) return "#FEE2E2";
-  if (executions.some((execution) => execution.status === "EN_CURSO")) return "#DBEAFE";
-  if (executions.every((execution) => execution.status === "FINALIZADA")) return "#D1FAE5";
-  if (executions.every((execution) => execution.status === "CANCELADA")) return "#E2E8F0";
-  return "#FEF3C7";
+  if (executions.some((execution) => execution.status === "VENCIDA")) return "#FCA5A5";
+  if (executions.every((execution) => execution.status === "FINALIZADA")) return "#86EFAC";
+  if (executions.every((execution) => execution.status === "CANCELADA")) return "#CBD5E1";
+  return "#FDE68A";
 }
 
 function contractText(row: MaintenanceScheduleRow, status: string) {

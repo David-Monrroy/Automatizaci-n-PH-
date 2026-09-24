@@ -51,16 +51,15 @@ function MonthExecutions({ executions }: { executions: ScheduleExecution[] }) {
 }
 
 function statusClass(status: ScheduleExecution["status"]) {
-  if (status === "FINALIZADA") return "bg-emerald-100 text-emerald-800";
-  if (status === "EN_CURSO") return "bg-blue-100 text-blue-800";
-  if (status === "VENCIDA") return "bg-red-100 text-red-800";
-  if (status === "CANCELADA") return "bg-slate-200 text-slate-600";
-  return "bg-amber-100 text-amber-800";
+  if (status === "FINALIZADA") return "bg-emerald-300 text-emerald-950 ring-1 ring-inset ring-emerald-500 shadow-sm";
+  if (status === "VENCIDA") return "bg-red-300 text-red-950 ring-1 ring-inset ring-red-500 shadow-sm";
+  if (status === "CANCELADA") return "bg-slate-300 text-slate-950 ring-1 ring-inset ring-slate-500 shadow-sm";
+  return "bg-amber-300 text-amber-950 ring-1 ring-inset ring-amber-500 shadow-sm";
 }
 
-function ContractBadge({ value }: { value: string }) { const color = value === "VIGENTE" || value === "NO REQUIERE" ? "bg-emerald-50 text-emerald-700" : value === "PRÓXIMO" ? "bg-blue-50 text-blue-700" : value === "VENCIDO" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"; return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${color}`}>{value}</span>; }
+function ContractBadge({ value }: { value: string }) { const color = value === "VIGENTE" || value === "NO REQUIERE" ? "border-emerald-400 bg-emerald-200 text-emerald-950" : value === "PRÓXIMO" ? "border-blue-400 bg-blue-200 text-blue-950" : value === "VENCIDO" ? "border-red-400 bg-red-200 text-red-950" : "border-amber-400 bg-amber-200 text-amber-950"; return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-sm ${color}`}>{value}</span>; }
 function Summary({ label, value, attention = false }: { label: string; value: number; attention?: boolean }) { return <article className={`rounded-2xl border bg-white p-5 ${attention ? "border-amber-200" : "border-[var(--line)]"}`}><p className="text-sm text-[var(--muted)]">{label}</p><p className="mt-2 text-3xl font-semibold">{value}</p></article>; }
-function Legend() { return <div className="flex flex-wrap gap-3 text-[11px] text-slate-600"><Key color="bg-amber-100" label="Pendiente" /><Key color="bg-blue-100" label="En curso" /><Key color="bg-emerald-100" label="Finalizada" /><Key color="bg-red-100" label="Vencida" /><Key color="bg-slate-200" label="Cancelada" /></div>; }
-function Key({ color, label }: { color: string; label: string }) { return <span className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-full ${color}`} />{label}</span>; }
+function Legend() { return <div className="flex flex-wrap gap-3 text-[11px] font-medium text-slate-700"><Key color="bg-amber-400 ring-amber-600" label="Pendiente" /><Key color="bg-emerald-500 ring-emerald-700" label="Finalizada" /><Key color="bg-red-500 ring-red-700" label="Vencida" /><Key color="bg-slate-500 ring-slate-700" label="Cancelada" /></div>; }
+function Key({ color, label }: { color: string; label: string }) { return <span className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-full ring-1 ring-offset-1 ${color}`} />{label}</span>; }
 function Th({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) { return <th className={`border-r border-[var(--line)] px-3 py-3 font-semibold last:border-r-0 ${wide ? "min-w-48" : "min-w-24"}`}>{children}</th>; }
 function Td({ children }: { children: React.ReactNode }) { return <td className="border-r border-[var(--line)] px-3 py-3 align-top last:border-r-0">{children}</td>; }

@@ -15,7 +15,7 @@ export type PublicEvidenceTarget = {
   actividad: string;
   proveedor_nombre: string;
   fecha_programada: string;
-  estado: "PENDIENTE" | "EN_CURSO" | "VENCIDA";
+  estado: "PENDIENTE" | "VENCIDA";
 };
 
 export async function getPublicEvidenceTarget(slug: string, token: string) {

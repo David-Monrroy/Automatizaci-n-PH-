@@ -58,7 +58,6 @@ export const requestStatusEnum = pgEnum("request_status", [
 
 export const maintenanceStatusEnum = pgEnum("maintenance_status", [
   "PENDIENTE",
-  "EN_CURSO",
   "FINALIZADA",
   "CANCELADA",
   "VENCIDA",

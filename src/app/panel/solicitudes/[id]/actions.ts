@@ -239,7 +239,7 @@ async function applyMaintenanceRequest(
     if (!existing) throw new Error("El mantenimiento relacionado ya no existe");
     if (!existing.activo) throw new Error("El mantenimiento ya se encuentra inactivo");
     await transaction.update(planesMantenimiento).set({ activo: false, updatedAt: new Date() }).where(eq(planesMantenimiento.id, targetId));
-    await transaction.update(mantenimientoEjecuciones).set({ estado: "CANCELADA", updatedAt: new Date() }).where(and(eq(mantenimientoEjecuciones.planId, targetId), inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "EN_CURSO", "VENCIDA"])));
+    await transaction.update(mantenimientoEjecuciones).set({ estado: "CANCELADA", updatedAt: new Date() }).where(and(eq(mantenimientoEjecuciones.planId, targetId), inArray(mantenimientoEjecuciones.estado, ["PENDIENTE", "VENCIDA"])));
     await transaction.insert(auditoria).values({ conjuntoId: actor.conjuntoId, usuarioId: actor.userId, accion: "INACTIVAR_MANTENIMIENTO_DESDE_SOLICITUD", tipoRegistro: "MANTENIMIENTO", registroId: targetId, solicitudId: requestId, datosAnteriores: existing, datosNuevos: { activo: false } });
     return targetId;
   }
