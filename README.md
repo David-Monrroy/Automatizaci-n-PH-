@@ -40,3 +40,4 @@ Los usuarios de demostración se describen al finalizar `npm run db:seed`. Las c
 - `npm run build`: compilación de producción.
 
 La documentación técnica se encuentra en [`docs`](./docs/README.md).
+"# Automatizaci-n-PH-" 
